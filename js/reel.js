@@ -12,7 +12,7 @@
 /** Films on the reel at a time. */
 export const REEL_COUNT = 20;
 
-/** Fewer posters than this would leave gaps at the sides, so a short list is repeated. */
+/** Fewer posters than this would leave gaps at the sides, so a short list is repeated. One film stands alone. */
 const RING_MIN = 14;
 
 const SPIN_MS = 4400;
@@ -124,7 +124,8 @@ export function createReel(root, { onCentre }) {
       const { style } = card.node;
       style.transform = `translate3d(${x.toFixed(2)}px, 0, ${z.toFixed(2)}px) rotateY(${(-side * near * 44).toFixed(2)}deg)`;
       // A card swaps ends at the far side of the ring, so it fades before it gets there.
-      style.opacity = parted && away < 0.5 ? 0 : Math.max(0, Math.min(1, size / 2 - away)).toFixed(3);
+      const seen = size === 1 ? 1 : Math.max(0, Math.min(1, size / 2 - away));
+      style.opacity = parted && away < 0.5 ? 0 : seen.toFixed(3);
       card.img.style.opacity = (1 - Math.min(0.75, near * 0.3 + rest * 0.11)).toFixed(3);
 
       const level = 100 - Math.round(away * 2);
@@ -225,7 +226,8 @@ export function createReel(root, { onCentre }) {
     idle = films.length > 0;
     root.classList.toggle('is-empty', !idle);
 
-    const copies = idle ? Math.max(1, Math.ceil(RING_MIN / films.length)) : 0;
+    let copies = 0;
+    if (idle) copies = films.length === 1 ? 1 : Math.ceil(RING_MIN / films.length);
     cards = Array.from({ length: copies }, () => films.map(createCard)).flat();
     root.replaceChildren(...cards.map((card) => card.node));
     if (!idle) return;
@@ -258,7 +260,8 @@ export function createReel(root, { onCentre }) {
     const winner = films[index];
     onChosen(winner);
 
-    if (!prefersReducedMotion()) {
+    // A lone poster has nothing to spin past.
+    if (cards.length > 1 && !prefersReducedMotion()) {
       const loading = cards.map((card) => card.img.decode().catch(() => {}));
       await Promise.race([Promise.all(loading), wait(PATIENCE_MS)]);
 
