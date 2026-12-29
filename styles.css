@@ -631,6 +631,14 @@ body:has([data-stage='spinning']) .grain {
   border-radius: 8px;
 }
 
+/* wider screens: smaller posters, with the same room above them as down to the spin button
+   (js/reel.js sizes them from the reel's height) */
+@media (min-width: 48rem) {
+  .reel {
+    margin-block: clamp(1rem, 4svh, 2.5rem);
+  }
+}
+
 /* ---------- spin and filters ---------- */
 
 .controls {
