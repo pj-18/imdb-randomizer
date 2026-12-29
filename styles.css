@@ -1040,7 +1040,7 @@ summary.review__heading {
 .ruler {
   position: relative;
   height: 2.4rem;
-  margin-block: 0.8rem 0.4rem;
+  margin-block: 2.2rem 0.4rem; /* room above for the percent */
 }
 
 .ruler__track,
@@ -1068,6 +1068,20 @@ summary.review__heading {
   background: #ffd9a0;
   box-shadow: 0 0 14px 2px rgb(255 140 30 / 0.6);
   transition: left 0.7s var(--ease-out);
+}
+
+/* Rides the mark. Shifting back by the same share of its own width keeps it on the ruler at both ends. */
+.ruler__percent {
+  position: absolute;
+  bottom: calc(100% + 0.55rem);
+  left: var(--done, 0%);
+  transform: translateX(calc(-1 * var(--done, 0%)));
+  color: var(--amber);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: left 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
 
 .tabs {

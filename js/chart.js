@@ -20,13 +20,20 @@ export function createChart(root) {
     ruler.append(i);
   }
 
+  const percent = document.createElement('span');
+  percent.className = 'ruler__percent';
+  ruler.append(percent);
+
   root.append(line, ruler);
 
   /** @param {{watched:number,total:number,scoped:boolean}} data */
   function update({ watched, total, scoped = false }) {
     watchedValue.textContent = String(watched);
     rest.textContent = `of ${total} ${scoped ? 'matching films ' : ''}watched`;
-    ruler.style.setProperty('--done', `${total > 0 ? (watched / total) * 100 : 0}%`);
+    const done = total > 0 ? (watched / total) * 100 : 0;
+    ruler.style.setProperty('--done', `${done}%`);
+    // One decimal place: a film is 0.4% of 250, which would otherwise round away to 0%.
+    percent.textContent = `${Math.round(done * 10) / 10}%`;
   }
 
   return { update };
