@@ -340,16 +340,25 @@ body:has([data-stage='spinning']) .grain {
 }
 
 /* a site's logo in front of the words; the logo marks it as a link, so no underline */
-.more--logo {
+.more--logo,
+.bar__end,
+.end__links a {
   display: inline-flex;
   align-items: center;
   gap: 0.55em;
   text-decoration: none;
 }
 
-.more--logo svg {
+.more--logo svg,
+.bar__end svg,
+.end__links svg {
   flex: none;
   width: 2.1em;
+}
+
+/* square, where Letterboxd's is wide */
+.end__links .github {
+  width: 1.35em;
 }
 
 /* A star shape repeated by a mask and cut to length by the width the script sets,
@@ -483,14 +492,9 @@ body:has([data-stage='spinning']) .grain {
 }
 
 .bar__end {
-  display: inline-flex;
   grid-column: 3;
-  align-items: center;
   justify-self: end;
   min-height: 44px;
-  text-decoration-color: var(--hair);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.35em;
 }
 
 .bar__end:hover {
@@ -1508,7 +1512,10 @@ summary.review__heading {
   color: var(--amber);
 }
 
-.end__links a,
+.end__links a {
+  min-height: 44px;
+}
+
 .end__credits a,
 .end__base a {
   display: inline-block;
