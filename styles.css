@@ -994,11 +994,17 @@ body:has([data-stage='spinning']) .grain {
   font-size: clamp(1.15rem, 1.5vw, 1.375rem);
 }
 
-.review__heading {
+.review__heading,
+.about__heading {
   color: var(--soft);
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.6;
+}
+
+/* amber like the stars above it: both are PJ's */
+.review__heading {
+  color: var(--amber);
 }
 
 summary.review__heading {
@@ -1015,12 +1021,29 @@ summary.review__heading {
   margin-top: 0.4em;
 }
 
-.pick__plot {
-  margin-top: 1rem;
+/* ruled off from the review, so that PJ's words and the film's own blurb don't run together */
+.about {
+  margin-top: 1.2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--hair);
+}
+
+.about__plot {
   font-size: 1rem;
 }
 
-.pick__meta {
+/* no review, nothing to be told apart from */
+.review[hidden] + .about {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.review[hidden] + .about .about__heading {
+  display: none;
+}
+
+.about__meta {
   margin-top: 0.5rem;
   color: var(--soft);
   font-size: 0.9375rem;
@@ -1075,10 +1098,6 @@ summary.review__heading {
 
 .pick__body > :nth-child(5) {
   --i: 4;
-}
-
-.pick__body > :nth-child(6) {
-  --i: 5;
 }
 
 @keyframes rise {
