@@ -1,7 +1,7 @@
-# IMDb Top 250 Randomizer
+# PJ's Letterboxd Top 250 Randomizer
 
-Spin a wheel to pick a film from the IMDb Top 250. Mark it watched and it never comes round
-again. Works on phones and laptops, and runs entirely in the browser — no server, no build step,
+Spin a wheel to pick a film from the 250 I rate highest on
+[Letterboxd](https://letterboxd.com/pj_18/). Mark it watched and it never comes round again. Works on phones and laptops, and runs entirely in the browser — no server, no build step,
 no API key.
 
 ## Enabling GitHub Pages
@@ -27,18 +27,19 @@ Jekyll.
 | `js/app.js` | State, rendering, event wiring (entry point) |
 | `js/wheel.js` | SVG wheel geometry and spin animation |
 | `js/chart.js` | Watched/unwatched donut |
-| `js/data.js` | Loads and normalizes the dataset |
+| `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
 | `js/filters.js` | Genre and decade filtering |
-| `movies.json` | The Top 250 dataset (committed) |
+| `movies.json` | The top 250 dataset (committed) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
 
 Everything is native ES modules — there is nothing to install, bundle, or compile.
 
 ### Watched state
 
-Stored in `localStorage` under `imdbRandomizer.watched.v1` as a map of IMDb id → timestamp.
-Keying on the IMDb id (not a list position) means regenerating `movies.json` can't scramble saved
+Stored in `localStorage` under `imdbRandomizer.watched.v1` as a map of film id → timestamp. The key's
+name is from when the list was IMDb's; renaming it would wipe saved progress. A film's id is its IMDb
+id, or `lb:<slug>` if it has none. Keying on that (not a list position) means regenerating `movies.json` can't scramble saved
 progress. Clearing browser data removes the key and resets the counts to zero.
 
 If a browser blocks site storage entirely (Safari private mode, cookies disabled), the page falls
@@ -62,31 +63,35 @@ measured width, not character count, so no title runs under the hub.
 node scripts/fetch-top250.mjs
 ```
 
-Writes `movies.json` and fails loudly if the result isn't 250 complete entries. Options:
-`--source <url>`, `--out <path>`.
+Writes `movies.json`, and fails without touching it if the result isn't 250 complete entries.
+Options: `--source <url>`, `--out <path>`, `--refresh` (look every film up again instead of reusing
+saved details).
+
+The **Refresh Movies Dataset** workflow runs it daily at 00:00 UTC and commits only if the list
+changed. It needs no secrets.
+
+### Where the data comes from
+
+1. **Ratings and reviews**: the full Letterboxd diary that the
+   [urstrulypj](https://github.com/pj-18/urstrulypj) repo keeps on its `data` branch. That repo
+   refreshes it daily at 23:00 UTC, an hour before this one reads it.
+2. **Genres, directors, cast, plot and IMDb id**: each film's public Letterboxd page, as the diary
+   doesn't have them. Only films new to the list are looked up.
+
+### How the 250 are chosen
+
+Every film counts once, with the rating from its latest viewing that has one. Films are ordered by
+rating; ties go to liked films, then the most often logged, then the most recently watched.
 
 ### Why the data is baked in rather than fetched live
 
-There is no free public IMDb API. The official one is paid, through AWS Data Exchange. The usual
-alternatives don't help either, because **GitHub Pages is a static host — there is no server to
-keep a credential in**:
-
-| Option | Blocker |
-| --- | --- |
-| IMDb official API | Paid subscription |
-| Letterboxd API | Approval-gated; OAuth2 **client secret** would be public in the page |
-| OMDb | Key public in JS; 1,000 requests/day shared across all visitors |
-| TMDB | Key public in JS; no Top 250 list resource |
-
-So the fetch happens at build time instead. Any credential stays on the machine running the
-script, and the page ships with the data: no key to steal, no rate limit, no CORS risk, instant
-load, and it works offline. The Top 250 changes a handful of times a year, so page-load freshness
-would buy nothing.
+The page could read the diary directly, but not the film pages, so there would be no genres to
+filter by. Doing both ahead of time also means one small file to load, and nothing breaks for
+visitors if Letterboxd is down or changes its pages.
 
 ### Known caveats
 
-- The upstream list carries **no rank field**, so the app shows each film's IMDb rating rather
-  than inventing a "#1 of 250". `movies.json` is ordered by rating for display only.
-- The current snapshot's newest film is from 2022 — re-run the script to pull anything newer.
-- Poster images are hotlinked from IMDb's CDN (`m.media-amazon.com`). Every image has a fallback,
+- Film details are read from Letterboxd's HTML. If its layout changes, the script fails and the site
+  keeps the last good list.
+- Poster images are hotlinked from Letterboxd's CDN (`a.ltrbxd.com`). Every image has a fallback,
   so a poster that fails to load degrades to a title card rather than leaving a hole.
