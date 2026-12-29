@@ -544,6 +544,10 @@ body:has([data-stage='spinning']) .grain {
   font-size: 0.9375rem;
 }
 
+.progress--lobby {
+  display: none;
+}
+
 /* ---------- the reel ---------- */
 
 .reel {
@@ -1093,6 +1097,81 @@ summary.review__heading {
   font-variant-numeric: tabular-nums;
   line-height: 1;
   transition: left 0.7s var(--ease-out), transform 0.7s var(--ease-out);
+}
+
+/* the small one under the spin button, on upright phones */
+@media (max-width: 47.99rem) and (orientation: portrait) {
+  .stage {
+    --controls: 15rem;
+  }
+
+  .lobby {
+    height: max(15rem, 100svh - var(--bar) - var(--controls));
+  }
+
+  /* stuck to the bottom only with a result up: before that it would cover the posters on a
+     very short screen */
+  .stage:not([data-stage='landed']) .controls {
+    position: relative;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+
+  .progress--lobby {
+    display: block;
+    grid-column: 1 / -1;
+  }
+
+  /* the result needs the room, and the full one is just below it */
+  [data-stage='landed'] .progress--lobby {
+    display: none;
+  }
+
+  .progress--lobby .progress__count b {
+    font-size: 1.6rem;
+  }
+
+  .progress--lobby .ruler {
+    height: 1.2rem;
+    margin-block: 1.5rem 0;
+  }
+}
+
+/* phones with height to spare: air around the progress, paid for by the posters */
+@media (max-width: 47.99rem) and (orientation: portrait) and (min-height: 46rem) {
+  .stage {
+    --air: clamp(0rem, (100svh - 48rem) * 0.075, 1rem);
+    --controls: calc(18.4rem + var(--air));
+  }
+
+  /* any height the posters can't use is shared out, not left in one hole above the filters */
+  .lobby {
+    grid-template-rows: auto minmax(0, 80vw);
+    align-content: space-evenly;
+  }
+
+  .stage:not([data-stage='landed']) .controls {
+    row-gap: 0.8rem;
+    padding-bottom: calc(2rem + var(--air) + env(safe-area-inset-bottom));
+  }
+
+  .progress--lobby {
+    margin-top: 0.8rem;
+  }
+
+  .progress--lobby .progress__count b {
+    font-size: 2rem;
+  }
+
+  .progress--lobby .ruler {
+    height: 1.6rem;
+  }
+}
+
+/* short phones: the paragraph goes, so that the posters and the progress both fit */
+@media (max-width: 47.99rem) and (orientation: portrait) and (max-height: 40rem) {
+  .lobby__words .line {
+    display: none;
+  }
 }
 
 .tabs {

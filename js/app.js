@@ -34,6 +34,7 @@ const dom = {
   resultWatched: $('result-watched'),
   resultLink: $('result-link'),
   chartRoot: $('chart-root'),
+  lobbyChartRoot: $('lobby-chart'),
   genreOpen: $('genre-open'),
   genreFilters: $('genre-filters'),
   decadeOpen: $('decade-open'),
@@ -76,7 +77,7 @@ const GRID_FIRST = 30;
 /** How long the reel rests on the winner before its poster is taken out. */
 const LANDED_MS = 450;
 
-const chart = createChart(dom.chartRoot);
+const charts = [dom.chartRoot, dom.lobbyChartRoot].map(createChart);
 const scene = createScene(dom.scene, dom.stage);
 const reel = createReel(dom.reel, { onCentre: scene.glow });
 const dateFmt = new Intl.DateTimeFormat(undefined, {
@@ -183,7 +184,9 @@ function renderStats() {
   const watchedInScope = inScope.filter((m) => state.watched.has(m.id)).length;
   const scoped = isActive(state.filters);
 
-  chart.update({ watched: watchedInScope, total: inScope.length, scoped });
+  for (const chart of charts) {
+    chart.update({ watched: watchedInScope, total: inScope.length, scoped });
+  }
 
   // The bar always counts the whole list, whatever the filters say.
   dom.barWatched.textContent = state.movies.filter((m) => state.watched.has(m.id)).length;
