@@ -1,6 +1,6 @@
 # PJ's Letterboxd Top 250 Randomizer
 
-Spin a wheel to pick a film from the 250 I rate highest on
+Spin a reel of posters to pick a film from the 250 I rate highest on
 [Letterboxd](https://letterboxd.com/pj_18/). Mark it watched and it never comes round again. Works on phones and laptops, and runs entirely in the browser — no server, no build step,
 no API key.
 
@@ -23,11 +23,11 @@ Jekyll.
 | File | Role |
 | --- | --- |
 | `index.html` | Markup and layout |
-| `styles.css` | Responsive styling, in the look of [urstrulypj.in](https://urstrulypj.in)'s home page |
+| `styles.css` | Responsive styling |
 | `js/app.js` | State, rendering, event wiring (entry point) |
-| `js/wheel.js` | SVG wheel geometry and spin animation |
-| `js/scene.js` | Film stills behind the page |
-| `js/chart.js` | Progress numbers and ruler |
+| `js/reel.js` | The poster reel: its 3D layout, drift and spin |
+| `js/scene.js` | What is behind the page: a poster's colours, then the pick's still |
+| `js/chart.js` | Progress count and ruler |
 | `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
@@ -40,17 +40,21 @@ Everything is native ES modules — there is nothing to install, bundle, or comp
 
 ### The look
 
-It is styled to match the home page of [urstrulypj](https://github.com/pj-18/urstrulypj), without
-the WebGL: the same colours, typeface, logo and small pieces, copied from that repo's
-`src/styles/global.css` and `take.css`. If the main site's look changes, change it here too. It is
-dark only, like the main site.
+Posters come first, and the page takes its light from whatever film is on. It belongs to the same
+family as [urstrulypj](https://github.com/pj-18/urstrulypj): the logo, dark ground, amber, stars and
+typeface are that site's. The heavy, narrow titles are its own, and come from the same Archivo file.
+It is dark only, like the main site.
 
 ### The background
 
-Behind the page are wide stills from the 8 films on the wheel, changing every ten seconds. When the
-wheel stops, the still is the picked film's. It dims while the wheel turns and further down the page.
-With `prefers-reduced-motion: reduce` it doesn't drift or change by itself, and with the browser's
-data saver on it isn't loaded at all.
+While the reel is up, the page is washed in the colours of the poster in the middle. Letterboxd's
+images can be drawn but not read by a script, so no colour is worked out: `js/scene.js` shrinks the
+poster to a few pixels and stretches it over the page.
+
+Once the reel stops, the picked film's wide still takes over. On a tall screen it is a band across the
+top. The few films without a still keep the poster's colours, and so does everyone with the browser's
+data saver on. The dark behind the words is enough for a pure white still; check that again if you
+change `.scene__shade` or the width of the words.
 
 ### Watched state
 
@@ -62,23 +66,23 @@ progress. Clearing browser data removes the key and resets the counts to zero.
 If a browser blocks site storage entirely (Safari private mode, cookies disabled), the page falls
 back to in-memory state and shows a notice — it still works, it just won't persist.
 
-### The wheel
+### The reel
 
-250 segments would be unreadable slivers, so each spin samples 8 films from the *unwatched*
-pool onto readable wedges. Because the sample is redrawn every spin, every unwatched film stays
-reachable, and a watched one can never be drawn.
+Each spin samples 20 films from the *unwatched* pool and loops them (a short list is repeated to fill
+the row). Because the sample is redrawn every spin, every unwatched film stays reachable, and a
+watched one can never be drawn.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off
-a rendered angle — so the wheel and the result card can't disagree.
+wherever the reel stops, so the reel and the result can't disagree. Its poster is then carried from
+the reel to its place beside the title.
 
-The wheel is kept plain, as the still behind it is the picture: titles on dark glass, and one light
-that marks the pick. The winner's poster shows in the light for a moment before the page moves to the
-ticket. Titles on the lower half are turned over so that none is upside down, and that is worked out
-again for each stop while the wheel is at its fastest. They are trimmed by measured width, not
-character count, so none runs into the next, and measured again once the web font has loaded.
+The reel drifts by a poster every few seconds, and holds still while the pointer is on it, the tab is
+hidden or it is off screen. `prefers-reduced-motion: reduce` turns off the drift and the spin, and
+goes straight to the result.
 
-`prefers-reduced-motion: reduce` skips the spin animation and the pause, and reveals the result
-immediately.
+### The list
+
+Grouped by rating, with bigger posters for better ratings. The groups are `TIERS` in `js/app.js`.
 
 ## Refreshing the data
 

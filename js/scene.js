@@ -1,12 +1,11 @@
 /**
- * The screen behind the page: wide stills from the films on the wheel, one fading into the next,
- * and the picked film's own still once the wheel stops.
+ * What is behind the page: a wash of colour from the poster in the middle of the reel, and the picked
+ * film's own still once the reel stops.
  *
- * It is decoration. Without a still, or with data saving on, the page keeps its plain dark ground.
+ * It is decoration. Without a still, or with data saving on, the colour stays by itself.
  */
 
-const HOLD_MS = 10_000;
-const FADE_MS = 2_000; // As scene-in in styles.css.
+const FADE_MS = 1_600; // As scene-in in styles.css.
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -19,91 +18,100 @@ function sized(url) {
 }
 
 /**
- * @param {HTMLElement} root the fixed layer
- * @param {HTMLElement[]} stages sections the still is lit behind; it dims everywhere else
+ * A poster reduced to a few soft patches of colour. Shrinking it to a handful of pixels and growing
+ * it back in steps is a blur that costs nothing to keep on screen, unlike a CSS one this large.
+ * (Letterboxd's images can be drawn but not read, so the page can't work out the colours itself.)
  */
-export function createScene(root, stages) {
-  const off = navigator.connection?.saveData === true;
-  const stills = root.querySelector('.scene__stills');
-  const dead = new Set(); // Stills that failed to load, so they are not tried again.
-  let films = [];
-  let next = 0;
-  let onScreen = null;
-  let back = false;
-  let timer = 0;
-  let turn = 0; // A still that finishes loading after a newer request is dropped.
-
-  const lit = new Set();
-  const watcher = new IntersectionObserver(
-    (entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) lit.add(target);
-        else lit.delete(target);
-      }
-      root.classList.toggle('is-away', lit.size === 0);
-    },
-    { rootMargin: '-45% 0px -45% 0px' } // What is at the middle of the window.
-  );
-  for (const stage of stages) watcher.observe(stage);
-
-  /** Loads a film's still and fades it in. Resolves false if it could not be loaded. */
-  async function put(film, mine) {
-    if (film === onScreen) return true;
-    const img = new Image();
-    img.className = 'scene__still';
-    img.alt = '';
-    img.src = sized(film.still);
-    try {
-      await img.decode();
-    } catch {
-      dead.add(film.still);
-      return false;
-    }
-    if (mine !== turn) return true;
-
-    img.classList.toggle('scene__still--back', back);
-    back = !back;
-    const old = [...stills.children];
-    stills.append(img);
-    onScreen = film;
-    // The old one stays underneath until it is fully covered.
-    setTimeout(() => old.forEach((node) => node.remove()), reducedMotion.matches ? 0 : FADE_MS);
-    return true;
+function wash(img) {
+  let from = img;
+  for (const [width, height] of [[40, 40], [8, 6], [16, 12], [32, 24], [64, 48], [128, 96]]) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(from, 0, 0, width, height);
+    from = canvas;
   }
+  return from;
+}
 
-  async function advance(mine) {
-    const usable = films.filter((film) => !dead.has(film.still));
-    if (mine !== turn || usable.length === 0) return;
+async function load(src) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  return img;
+}
 
-    // Nobody is looking, or they asked for less movement: keep what is there.
-    const idle = document.hidden || root.classList.contains('is-away') || reducedMotion.matches;
-    if (!idle || !usable.includes(onScreen)) {
-      const film = usable[next % usable.length];
-      next += 1;
-      if (!(await put(film, mine))) {
-        advance(mine);
+/** A layer that shows one picture at a time, fading the next in over the last. */
+function createLayer(root, className) {
+  let turn = 0; // A picture that finishes loading after a newer request is dropped.
+  return {
+    async show(make) {
+      turn += 1;
+      const mine = turn;
+      let node;
+      try {
+        node = await make();
+      } catch {
         return;
       }
-    }
-    if (mine === turn) timer = setTimeout(() => advance(mine), HOLD_MS);
-  }
+      if (mine !== turn) return;
+      node.classList.add(className);
+      const old = [...root.children];
+      root.append(node);
+      // The old one stays underneath until it is fully covered.
+      setTimeout(() => old.forEach((o) => o.remove()), reducedMotion.matches ? 0 : FADE_MS);
+    },
+    /** Drops whatever is still loading. */
+    cancel() {
+      turn += 1;
+    },
+  };
+}
 
-  function start(list) {
-    const withStills = list.filter((film) => film.still);
-    if (off || withStills.length === 0) return;
-    clearTimeout(timer);
-    turn += 1;
-    films = withStills;
-    next = 0;
-    advance(turn);
-  }
+/**
+ * @param {HTMLElement} root the fixed layer
+ * @param {HTMLElement} stage the section it is lit behind; it dims everywhere else
+ */
+export function createScene(root, stage) {
+  const saving = navigator.connection?.saveData === true;
+  const glows = createLayer(root.querySelector('.scene__glow'), 'scene__wash');
+  const stills = createLayer(root.querySelector('.scene__stills'), 'scene__still');
+
+  new IntersectionObserver(
+    ([entry]) => root.classList.toggle('is-away', !entry.isIntersecting),
+    { rootMargin: '-45% 0px -45% 0px' } // What is at the middle of the window.
+  ).observe(stage);
 
   return {
-    /** Runs through these films' stills, over and over. */
-    play: start,
-    /** Stays on one film. */
-    hold: (film) => start([film]),
-    /** House lights down while the wheel turns. */
+    /** Colours the page from this film's poster. */
+    glow: (film) => glows.show(async () => wash(await load(film.thumb))),
+
+    /** Starts loading a still that will be wanted in a moment. */
+    prepare(film) {
+      if (film.still && !saving) load(sized(film.still)).catch(() => {});
+    },
+
+    /** Puts this film's still on the screen. */
+    async show(film) {
+      stills.cancel();
+      if (!film.still || saving) return;
+      await stills.show(async () => {
+        const img = await load(sized(film.still));
+        img.alt = '';
+        root.classList.add('has-still');
+        return img;
+      });
+    },
+
+    /** Back to the colour alone. */
+    clear() {
+      stills.cancel();
+      root.classList.remove('has-still');
+    },
+
+    /** House lights down while the reel turns. */
     dim: (on) => root.classList.toggle('is-dim', on),
   };
 }
