@@ -117,18 +117,32 @@
             </button>
             <div class="panel" id="genre-panel" popover role="dialog" aria-label="Genre">
               <ul class="options" id="genre-filters"></ul>
-              <button class="more" type="button" popovertarget="genre-panel" popovertargetaction="hide">
-                Done
-              </button>
+              <div class="panel__foot">
+                <button
+                  class="panel__done"
+                  type="button"
+                  popovertarget="genre-panel"
+                  popovertargetaction="hide"
+                >
+                  Done
+                </button>
+              </div>
             </div>
             <button class="chip chip--open" type="button" id="decade-open" popovertarget="decade-panel">
               <span class="chip__text">Any year</span>
             </button>
             <div class="panel" id="decade-panel" popover role="dialog" aria-label="Decade">
               <ul class="options" id="decade-filters"></ul>
-              <button class="more" type="button" popovertarget="decade-panel" popovertargetaction="hide">
-                Done
-              </button>
+              <div class="panel__foot">
+                <button
+                  class="panel__done"
+                  type="button"
+                  popovertarget="decade-panel"
+                  popovertargetaction="hide"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
           <button class="spin" type="button" id="spin">Spin</button>

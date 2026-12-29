@@ -752,7 +752,7 @@ body:has([data-stage='spinning']) .grain {
   width: min(27rem, 100vw - 2rem);
   max-height: min(28rem, 80svh);
   margin: 0;
-  padding: 1rem 1.1rem 0.5rem;
+  padding: 1rem 1.1rem 0;
   overflow: auto;
   border: 0;
   border-radius: 18px;
@@ -773,6 +773,38 @@ body:has([data-stage='spinning']) .grain {
     opacity: 0;
     translate: 0 0.8rem;
   }
+}
+
+/* stays in view at the bottom when the options scroll */
+.panel__foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin: 1rem -1.1rem 0;
+  padding: 0.7rem 1.1rem;
+  border-top: 1px solid var(--hair);
+  background: var(--ink-2);
+}
+
+/* light, not amber: amber is for the chosen options and the spin button */
+.panel__done {
+  min-height: 40px;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: background-color 0.2s;
+}
+
+.panel__done:hover {
+  background: #fffaf0;
+}
+
+.panel__done:focus-visible {
+  border-radius: 999px;
 }
 
 .options {
@@ -822,8 +854,19 @@ body:has([data-stage='spinning']) .grain {
     position: fixed;
     inset: auto 0 0;
     width: 100%;
-    padding: 1.3rem var(--edge) calc(0.8rem + env(safe-area-inset-bottom));
+    max-height: min(32rem, 80svh);
+    padding: 1.3rem var(--edge) 0;
     border-radius: 18px 18px 0 0;
+  }
+
+  .panel__foot {
+    margin-inline: calc(-1 * var(--edge));
+    padding: 0.8rem var(--edge) calc(0.8rem + env(safe-area-inset-bottom));
+  }
+
+  .panel__done {
+    flex: 1;
+    min-height: 48px;
   }
 
   .options button {
