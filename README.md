@@ -10,9 +10,10 @@ The site is plain static files at the repository root, so Pages serves it as-is:
 
 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)` → Save.**
 
-It will be live at `https://pj-18.github.io/imdb-randomizer/` within a minute or so. All paths
-are relative, so the project-subpath URL works without configuration. To preview before merging,
-point Pages at the feature branch instead.
+The live site is `https://nextwatch.urstrulypj.in/`. That address comes from **Settings → Pages →
+Custom domain**, plus a DNS `CNAME` record pointing `nextwatch` to `pj-18.github.io`. All paths are
+relative, so the site also works under a project subpath without configuration. To preview before
+merging, point Pages at the feature branch instead.
 
 `.nojekyll` is committed so GitHub serves the files verbatim instead of running them through
 Jekyll.
