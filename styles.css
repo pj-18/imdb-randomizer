@@ -1054,19 +1054,12 @@ summary.review__heading {
   padding: clamp(3.5rem, 8vw, 6.5rem) var(--edge) 0;
 }
 
-/* the count sits at the end of the heading's line, with the ruler under both */
 .list__head {
-  display: grid;
-  gap: 0.6rem 2rem;
   margin-bottom: 1.2rem;
 }
 
+/* on wide screens the count and the ruler are laid out by the controls' own grid */
 @media (min-width: 40rem) {
-  .list__head {
-    grid-template-columns: 1fr auto;
-    align-items: end;
-  }
-
   .progress {
     display: contents;
   }
@@ -1160,7 +1153,7 @@ summary.review__heading {
     grid-column: 1 / -1;
   }
 
-  /* the result needs the room, and the full one is just below it */
+  /* the result needs the room */
   [data-stage='landed'] .progress--lobby {
     display: none;
   }
