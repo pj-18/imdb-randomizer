@@ -23,6 +23,8 @@ const HOLD_MS = 3000;
 const GLIDE_MS = 1100;
 const ENTER_MS = 1000;
 const PART_MS = 600;
+/** A change of films. styles.css (.reel.is-morphing) takes the same time. */
+const MORPH_MS = 600;
 /** How long a spin waits for posters that are still loading. */
 const PATIENCE_MS = 600;
 
@@ -53,18 +55,15 @@ function spinAt(t, travel) {
   return far - OVERSHOOT.cards * easeInOut((t - OVERSHOOT.from) / (1 - OVERSHOOT.from));
 }
 
-function shuffle(items) {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-/** Up to REEL_COUNT films drawn at random from the pool. */
-export function sampleCandidates(pool, size = REEL_COUNT) {
-  return shuffle(pool).slice(0, Math.min(size, pool.length));
+/**
+ * Up to REEL_COUNT films drawn at random from the pool: the ones with the lowest numbers in `luck`.
+ * While the numbers are kept, a change of pool keeps as many of the same films as it fairly can.
+ *
+ * @param {Map<string, number>} luck film id to a random number, filled in as films are first seen
+ */
+export function sampleCandidates(pool, luck, size = REEL_COUNT) {
+  for (const film of pool) if (!luck.has(film.id)) luck.set(film.id, Math.random());
+  return [...pool].sort((a, b) => luck.get(a.id) - luck.get(b.id)).slice(0, size);
 }
 
 function createCard(film) {
@@ -102,17 +101,25 @@ export function createReel(root, { onCentre }) {
   let hovered = false;
   let timer = 0;
   let frame = 0;
+  let morph = 0;
+  /** Cards fading out after a change of films. */
+  let leaving = [];
 
   /* ---------- drawing ---------- */
+
+  /** Where card `i` of `size` is, in cards from the middle. */
+  function offsetOf(i, size) {
+    // At rest, as many cards to the right of the middle as to the left, or one more.
+    const start = -Math.floor((size - 1) / 2) - 0.5;
+    return mod(i - position - start, size) + start;
+  }
 
   function layout() {
     const size = cards.length;
     const leave = root.clientWidth / 2 + width;
-    // At rest, as many cards to the right of the middle as to the left, or one more.
-    const before = Math.floor((size - 1) / 2);
-    const start = -before - 0.5;
+    const start = -Math.floor((size - 1) / 2) - 0.5;
     cards.forEach((card, i) => {
-      const offset = mod(i - position - start, size) + start;
+      const offset = offsetOf(i, size);
       const away = Math.abs(offset);
       const side = Math.sign(offset);
       const near = Math.min(away, 1);
@@ -213,18 +220,84 @@ export function createReel(root, { onCentre }) {
   }).observe(root);
   new ResizeObserver(measure).observe(root);
 
+  /* ---------- a change of films ---------- */
+
+  function endMorph() {
+    clearTimeout(morph);
+    root.classList.remove('is-morphing');
+    leaving.forEach((card) => card.node.remove());
+    leaving = [];
+  }
+
+  /**
+   * Takes the reel from the cards it has to ones for `next`. A film on both keeps its card, poster
+   * and all, and slides to its new place; the rest fade out or in.
+   */
+  function change(next) {
+    endMorph();
+    const wanted = new Map(next.map((film) => [film.id, film]));
+    const kept = [];
+    cards.forEach((card, i) => {
+      if (wanted.delete(card.film.id)) kept.push({ card, from: offsetOf(i, cards.length) });
+      else leaving.push(card);
+    });
+    kept.sort((a, b) => a.from - b.from);
+
+    // Kept cards stay in order round the one nearest the middle, so they don't cross each other.
+    const nearest = kept.reduce((best, k) => (Math.abs(k.from) < Math.abs(best.from) ? k : best), kept[0]);
+    const at = kept.indexOf(nearest);
+    const added = [...wanted.values()].map(createCard);
+    cards = [
+      ...kept.slice(at).map((k) => k.card),
+      ...added,
+      ...kept.slice(0, Math.max(0, at)).map((k) => k.card),
+    ];
+    position = 0;
+
+    // One that has to change sides would fly across the others, so it arrives like a new one.
+    const jumped = kept.filter(({ card, from }) => {
+      const to = offsetOf(cards.indexOf(card), cards.length);
+      return from * to < 0 && Math.abs(to - from) > 2;
+    });
+    const arriving = [...added, ...jumped.map((k) => k.card)];
+
+    const before = new Map(cards.map((card) => [card, card.node.style.cssText]));
+    layout(); // Works out where everything ends up.
+    for (const card of cards) {
+      if (arriving.includes(card)) card.node.style.opacity = 0;
+      else card.node.style.cssText = before.get(card);
+      card.level = null;
+    }
+    root.append(...added.map((card) => card.node));
+    void root.offsetWidth; // The starting places have to be taken in before anything moves.
+
+    root.classList.add('is-morphing');
+    layout();
+    for (const card of leaving) card.node.style.opacity = 0;
+    morph = setTimeout(() => {
+      endMorph();
+      rest();
+    }, MORPH_MS);
+  }
+
   /* ---------- what the page calls ---------- */
 
   function render(candidates) {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
     films = candidates;
-    position = 0;
     spread = 0;
     parted = false;
     idle = films.length > 0;
     root.classList.toggle('is-empty', !idle);
 
+    if (cards.length > 0 && !prefersReducedMotion()) {
+      change(films);
+      if (idle) settled();
+      return;
+    }
+    endMorph();
+    position = 0;
     cards = films.map(createCard);
     root.replaceChildren(...cards.map((card) => card.node));
     if (!idle) return;
@@ -248,6 +321,7 @@ export function createReel(root, { onCentre }) {
   async function spin(onChosen) {
     if (films.length === 0) return null;
     idle = false;
+    endMorph();
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     spread = 0;

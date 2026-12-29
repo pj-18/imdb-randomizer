@@ -393,9 +393,12 @@ function render() {
 
 /* ---------- reel ---------- */
 
+/** A random number per film, deciding which are on the reel. Drawn afresh for each new spin. */
+const luck = new Map();
+
 function refreshCandidates() {
   const pool = spinnablePool(state.movies, state.filters, state.watched);
-  state.candidates = sampleCandidates(pool);
+  state.candidates = sampleCandidates(pool, luck);
   state.fresh = true;
   scene.clear();
   reel.render(state.candidates);
@@ -406,7 +409,10 @@ async function onSpin() {
 
   // Re-sample now rather than after the previous result, so the result stays put until it is
   // done with. The first spin keeps the films already showing.
-  if (!state.fresh) refreshCandidates();
+  if (!state.fresh) {
+    luck.clear();
+    refreshCandidates();
+  }
   state.pick = null;
   if (state.candidates.length === 0) {
     render();

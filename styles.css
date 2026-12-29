@@ -570,6 +570,17 @@ body:has([data-stage='spinning']) .grain {
   grid-area: 1 / 1;
 }
 
+/* Only while the films are changing: a spin moves the cards frame by frame. */
+.reel.is-morphing .card {
+  transition:
+    transform 0.6s var(--ease-out),
+    opacity 0.6s var(--ease-out);
+}
+
+.reel.is-morphing .card img {
+  transition: opacity 0.6s var(--ease-out);
+}
+
 .card img {
   width: 100%;
   height: 100%;
