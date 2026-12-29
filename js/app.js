@@ -387,6 +387,9 @@ function renderFilterChips() {
     const set = state.filters[btn.dataset.filterKind];
     btn.setAttribute('aria-pressed', String(set.has(btn.dataset.filterValue)));
   }
+  for (const btn of document.querySelectorAll('[data-clear]')) {
+    btn.disabled = state.filters[btn.dataset.clear].size === 0;
+  }
 }
 
 function render() {
@@ -567,6 +570,14 @@ async function init() {
     state.filters = createFilters();
     onFiltersChanged();
   });
+  for (const btn of document.querySelectorAll('[data-clear]')) {
+    btn.addEventListener('click', () => {
+      state.filters[btn.dataset.clear].clear();
+      onFiltersChanged();
+      // This button is disabled now, so keep focus in the panel.
+      btn.parentElement.querySelector('.panel__done').focus();
+    });
+  }
   dom.showAll.addEventListener('click', () => {
     const next = gridTiers.find(
       ({ section, movies }) => section.hidden && movies.some((m) => !gridNodes.get(m.id).li.hidden)
