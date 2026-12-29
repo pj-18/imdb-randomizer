@@ -47,6 +47,14 @@
       <p class="bar__count" aria-hidden="true">
         <span id="bar-watched">0</span> <i>/ <span id="bar-total">250</span> watched</i>
       </p>
+      <!-- Not a module, so it runs before the header is painted: the film list, and with it the
+           real count, arrives later. -->
+      <script>
+        try {
+          const count = localStorage.getItem('nextwatch.watchedCount');
+          if (count) document.getElementById('bar-watched').textContent = count;
+        } catch {}
+      </script>
       <a class="bar__end" href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener">
         Letterboxd
       </a>

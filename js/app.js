@@ -186,8 +186,15 @@ function renderStats() {
   chart.update({ watched: watchedInScope, total: inScope.length, scoped });
 
   // The bar always counts the whole list, whatever the filters say.
-  dom.barWatched.textContent = state.movies.filter((m) => state.watched.has(m.id)).length;
+  const watched = state.movies.filter((m) => state.watched.has(m.id)).length;
+  dom.barWatched.textContent = watched;
   dom.barTotal.textContent = state.movies.length;
+  // Kept so that index.html can show it on the next load, before the film list has arrived.
+  try {
+    localStorage.setItem('nextwatch.watchedCount', String(watched));
+  } catch {
+    // Storage is blocked: the next load starts from 0.
+  }
 }
 
 function renderSpinAvailability() {
