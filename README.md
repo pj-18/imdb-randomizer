@@ -23,17 +23,26 @@ Jekyll.
 | File | Role |
 | --- | --- |
 | `index.html` | Markup and layout |
-| `styles.css` | Responsive styling, light and dark themes |
+| `styles.css` | Responsive styling, in the look of [urstrulypj.in](https://urstrulypj.in)'s home page |
 | `js/app.js` | State, rendering, event wiring (entry point) |
 | `js/wheel.js` | SVG wheel geometry and spin animation |
-| `js/chart.js` | Watched/unwatched donut |
+| `js/chart.js` | Progress numbers and ruler |
+| `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
 | `js/filters.js` | Genre and decade filtering |
 | `movies.json` | The top 250 dataset (committed) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
+| `fonts/` | Archivo, self-hosted (SIL Open Font License) |
 
 Everything is native ES modules — there is nothing to install, bundle, or compile.
+
+### The look
+
+It is styled to match the home page of [urstrulypj](https://github.com/pj-18/urstrulypj), without
+the WebGL: the same colours, typeface, logo and small pieces, copied from that repo's
+`src/styles/global.css` and `take.css`. The wheel's colours are those of `NextwatchPoster.astro`
+there. If the main site's look changes, change it here too. It is dark only, like the main site.
 
 ### Watched state
 
@@ -53,7 +62,8 @@ reachable, and a watched one can never be drawn.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off
 a rendered angle — so the pointer and the result card can't disagree. Labels are trimmed by
-measured width, not character count, so no title runs under the hub.
+measured width, not character count, so no title runs under the hub. They are measured again once the
+web font has loaded.
 
 `prefers-reduced-motion: reduce` skips the spin animation and reveals the result immediately.
 

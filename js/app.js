@@ -10,6 +10,7 @@ import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
 import { createWheel, sampleCandidates } from './wheel.js';
 import { createChart } from './chart.js';
+import { starRow } from './stars.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -29,6 +30,7 @@ const dom = {
   resultPlot: $('result-plot'),
   resultReview: $('result-review'),
   resultWatched: $('result-watched'),
+  spinAgain: $('spin-again'),
   resultLink: $('result-link'),
   chartRoot: $('chart-root'),
   statsNote: $('stats-note'),
@@ -38,6 +40,10 @@ const dom = {
   history: $('history'),
   historyEmpty: $('history-empty'),
   grid: $('grid'),
+  gridNote: $('grid-note'),
+  showAll: $('show-all'),
+  barWatched: $('bar-watched'),
+  barTotal: $('bar-total'),
   storageWarning: $('storage-warning'),
 };
 
@@ -48,7 +54,11 @@ const state = {
   pick: null,
   spinning: false,
   candidates: [],
+  showAll: false,
 };
+
+/** Films in the grid before "Show all" is pressed. */
+const GRID_FIRST = 48;
 
 const chart = createChart(dom.chartRoot);
 const wheel = createWheel(dom.wheelSvg);
@@ -77,6 +87,14 @@ function setWatched(id, watched) {
 
 /* ---------- rendering ---------- */
 
+/** A drawn tick: the site's typeface has no ✓. */
+function tick() {
+  const i = document.createElement('i');
+  i.className = 'tick';
+  i.setAttribute('aria-hidden', 'true');
+  return i;
+}
+
 /** PJ's review, one paragraph per item. One with spoilers stays shut until it is opened. */
 function renderReview(movie) {
   // Marking the film watched re-renders the card; that must not shut a review being read.
@@ -84,7 +102,7 @@ function renderReview(movie) {
   dom.resultReview.dataset.film = movie.id;
   dom.resultReview.hidden = movie.review.length === 0;
 
-  const heading = document.createElement(movie.spoilers ? 'summary' : 'h4');
+  const heading = document.createElement(movie.spoilers ? 'summary' : 'h3');
   heading.className = 'review__heading';
   heading.textContent = movie.spoilers ? "PJ's review (contains spoilers)" : "PJ's review";
 
@@ -114,14 +132,13 @@ function renderResult() {
   dom.resultPoster.alt = `Poster for ${movie.title}`;
 
   dom.resultTitle.textContent = movie.title;
-  dom.resultRating.textContent = `★ ${movie.rating} / 5`;
+  dom.resultRating.replaceChildren(starRow(movie.rating));
   dom.resultRating.setAttribute('aria-label', `PJ rated it ${movie.rating} out of 5`);
   dom.resultYear.textContent = movie.year ?? '';
 
   dom.resultGenres.replaceChildren(
     ...movie.genres.map((g) => {
       const li = document.createElement('li');
-      li.className = 'chip-static';
       li.textContent = g;
       return li;
     })
@@ -136,7 +153,8 @@ function renderResult() {
 
   const isWatched = state.watched.has(movie.id);
   dom.resultWatched.setAttribute('aria-pressed', String(isWatched));
-  dom.resultWatched.textContent = isWatched ? '✓ Watched' : 'Mark as watched';
+  dom.resultWatched.textContent = isWatched ? 'Watched' : 'Mark as watched';
+  if (isWatched) dom.resultWatched.prepend(tick());
 }
 
 function renderStats() {
@@ -146,8 +164,12 @@ function renderStats() {
 
   chart.update({ watched: watchedInScope, total: inScope.length, scoped });
 
+  // The bar always counts the whole list, whatever the filters say.
+  dom.barWatched.textContent = state.movies.filter((m) => state.watched.has(m.id)).length;
+  dom.barTotal.textContent = state.movies.length;
+
   dom.statsNote.textContent = scoped
-    ? `Scoped to ${inScope.length} of ${state.movies.length} films by your filters.`
+    ? `Counting the ${inScope.length} of ${state.movies.length} films that match your filters.`
     : `Across all ${state.movies.length} films.`;
 }
 
@@ -184,33 +206,31 @@ function renderHistory() {
   dom.history.replaceChildren(
     ...rows.map(({ movie, ts }) => {
       const li = document.createElement('li');
-      li.className = 'history__row';
-
       const img = document.createElement('img');
-      img.className = 'history__thumb';
       img.src = movie.thumb;
       img.alt = '';
       img.loading = 'lazy';
-      img.width = 40;
-      img.height = 60;
+      img.width = 44;
+      img.height = 66;
       img.addEventListener('error', () => {
         img.style.visibility = 'hidden';
       });
 
       const meta = document.createElement('div');
+      meta.className = 'cuts__text';
       const title = document.createElement('div');
-      title.className = 'history__title';
+      title.className = 'cuts__title';
       title.textContent = `${movie.title} (${movie.year})`;
       const date = document.createElement('div');
-      date.className = 'history__date';
+      date.className = 'cuts__date';
       date.textContent = `Marked ${dateFmt.format(new Date(ts))}`;
       meta.append(title, date);
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'unwatch-btn';
+      btn.className = 'chip';
       btn.textContent = 'Unwatch';
-      btn.setAttribute('aria-label', `Mark ${movie.title} as not watched`);
+      btn.setAttribute('aria-label', `Unwatch ${movie.title}`);
       btn.addEventListener('click', () => setWatched(movie.id, false));
 
       li.append(img, meta, btn);
@@ -225,30 +245,33 @@ function buildGrid() {
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'grid__btn';
+    btn.className = 'film';
     btn.setAttribute('aria-pressed', 'false');
 
-    const wrap = document.createElement('div');
-    wrap.className = 'grid__poster-wrap';
+    const wrap = document.createElement('span');
+    wrap.className = 'film__poster';
     const img = document.createElement('img');
-    img.className = 'grid__poster';
+    // Before src: a lazy image that is told so afterwards may already be on its way.
+    img.loading = 'lazy';
     img.src = movie.thumb;
     img.alt = '';
-    img.loading = 'lazy';
     img.addEventListener('error', () => {
       img.style.visibility = 'hidden';
     });
-    const badge = document.createElement('span');
-    badge.className = 'grid__badge';
-    badge.textContent = '✓';
-    badge.setAttribute('aria-hidden', 'true');
-    wrap.append(img, badge);
+    const seen = document.createElement('span');
+    seen.className = 'film__seen';
+    seen.append(tick());
+    wrap.append(img, seen);
 
-    const label = document.createElement('span');
-    label.className = 'grid__label';
-    label.textContent = `${movie.title} (${movie.year})`;
+    const title = document.createElement('span');
+    title.className = 'film__title';
+    title.textContent = movie.title;
+    const meta = document.createElement('span');
+    meta.className = 'film__meta';
+    meta.append(String(movie.year ?? ''), starRow(movie.rating));
 
-    btn.append(wrap, label);
+    // The space keeps title and year two words in the button's text.
+    btn.append(wrap, title, ' ', meta);
     btn.addEventListener('click', () =>
       setWatched(movie.id, !state.watched.has(movie.id))
     );
@@ -264,6 +287,7 @@ function buildGrid() {
 function renderGrid() {
   const inScope = new Set(applyFilters(state.movies, state.filters).map((m) => m.id));
   const scoped = isActive(state.filters);
+  let shown = 0;
 
   for (const movie of state.movies) {
     const node = gridNodes.get(movie.id);
@@ -272,10 +296,24 @@ function renderGrid() {
     node.btn.setAttribute('aria-pressed', String(isWatched));
     node.btn.setAttribute(
       'aria-label',
-      `${movie.title}, ${movie.year}. ${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`
+      `${movie.title} ${movie.year}. PJ rated it ${movie.rating} out of 5. ` +
+        `${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`
     );
-    node.li.classList.toggle('grid__item--filtered', scoped && !inScope.has(movie.id));
+    const show = inScope.has(movie.id) && (state.showAll || shown < GRID_FIRST);
+    node.li.hidden = !show;
+    if (show) shown += 1;
   }
+
+  dom.showAll.hidden = shown === inScope.size;
+  dom.showAll.textContent = `Show all ${inScope.size}`;
+
+  const hint = 'Tap a film you’ve already seen and the wheel will skip it.';
+  if (inScope.size === 0) dom.gridNote.textContent = 'No films match your filters.';
+  else if (scoped) {
+    dom.gridNote.textContent = `Showing the ${inScope.size} that match${
+      inScope.size === 1 ? 'es' : ''
+    } your filters. ${hint}`;
+  } else dom.gridNote.textContent = `Best rated first. ${hint}`;
 }
 
 function renderFilterChips() {
@@ -328,25 +366,44 @@ async function onSpin() {
     state.spinning = false;
     render();
   }
+  if (state.pick) revealPick();
+}
+
+/** Brings the ticket into view, unless the visitor has scrolled away from the wheel meanwhile. */
+function revealPick() {
+  if (dom.wheelWrap.getBoundingClientRect().bottom < 0) return;
+  // Focus was on the spin button. Moving it means a keyboard carries on from the ticket.
+  if (document.activeElement === document.body || document.activeElement === dom.spin) {
+    dom.resultPanel.querySelector('h2').focus({ preventScroll: true });
+  }
+  dom.resultPanel.scrollIntoView({ block: 'start' });
+}
+
+/** Filters changed: the last pick is over, and the wheel shows only what it can now land on. */
+function onFiltersChanged() {
+  state.pick = null;
+  if (!state.spinning) refreshCandidates();
+  render();
 }
 
 /* ---------- filters UI ---------- */
 
-function buildFilterChips(container, kind, values) {
+/** @param {(movie: object) => string[]} valuesOf the values a film counts towards */
+function buildFilterChips(container, kind, values, valuesOf) {
   container.replaceChildren(
     ...values.map((value) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chip';
-      btn.textContent = value;
+      const count = document.createElement('span');
+      count.textContent = state.movies.filter((m) => valuesOf(m).includes(value)).length;
+      btn.append(value, ' ', count);
       btn.setAttribute('aria-pressed', 'false');
       btn.dataset.filterKind = kind;
       btn.dataset.filterValue = value;
       btn.addEventListener('click', () => {
         toggle(state.filters[kind], value);
-        state.pick = null;
-        render();
+        onFiltersChanged();
       });
       li.append(btn);
       return li;
@@ -392,15 +449,26 @@ async function init() {
   state.watched = loadWatched();
   dom.storageWarning.hidden = isPersistent();
 
-  buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies));
-  buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies));
+  buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies), (m) => m.genres);
+  buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies), (m) => [m.decade]);
   buildGrid();
   setupTabs();
 
   dom.spin.addEventListener('click', onSpin);
   dom.clearFilters.addEventListener('click', () => {
     state.filters = createFilters();
-    render();
+    onFiltersChanged();
+  });
+  dom.spinAgain.addEventListener('click', () => {
+    dom.wheelWrap.scrollIntoView({ block: 'center' });
+    onSpin();
+  });
+  dom.showAll.addEventListener('click', () => {
+    state.showAll = true;
+    renderGrid();
+    // The button is gone now, so hand focus to the first film it brought in.
+    const visible = [...dom.grid.children].filter((li) => !li.hidden);
+    visible[GRID_FIRST]?.firstElementChild.focus({ preventScroll: true });
   });
   dom.resultWatched.addEventListener('click', () => {
     if (!state.pick) return;
@@ -414,6 +482,9 @@ async function init() {
 
   refreshCandidates();
   render();
+
+  // Labels are trimmed to their measured width, which changes when the web font arrives.
+  document.fonts?.ready.then(() => wheel.render(state.candidates));
 }
 
 init();

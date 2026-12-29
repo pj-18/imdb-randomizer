@@ -24,12 +24,17 @@ const MIN_TURNS = 4;
 const MAX_TURNS = 6;
 const TITLE_MAX_CHARS = 15;
 
-/** Wedge fills, applied over the poster so the title stays legible. */
-const PALETTE = [
-  '#1f3f63', '#7a2f3d', '#25573f', '#5b3a6e',
-  '#8a5216', '#1c5566', '#6b2f52', '#3c5220',
-  '#2f3a70', '#7c3722', '#245c56', '#5a4a1e',
-];
+/**
+ * Wedge tints, laid over the poster so the title stays legible: the colours of nextwatch's own
+ * poster on urstrulypj.in. The fills are in styles.css (.wheel-seg--*).
+ */
+const TINTS = ['amber', 'dark', 'red'];
+
+/** Tints in turn, except where the last wedge would match the first, which it sits beside. */
+function tintOf(i, n) {
+  const clash = n > 1 && i === n - 1 && i % TINTS.length === 0;
+  return TINTS[clash ? 1 : i % TINTS.length];
+}
 
 const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,7 +69,8 @@ function wedgePath(spanDeg) {
  *
  * A fixed character count is not good enough — at 13px, "Tôkyô monogata…" measures 134px
  * against a 100px budget, so 147 of the 250 titles would have run under the hub. Measuring
- * the rendered text is the only way to be sure it fits.
+ * the rendered text is the only way to be sure it fits. It has to be measured again once the web
+ * font is in, so app.js renders the wheel a second time then.
  */
 function fitLabel(node, full, budget) {
   node.textContent = full;
@@ -89,6 +95,19 @@ function fitLabel(node, full, budget) {
   node.textContent = `${full.slice(0, lo).trimEnd()}…`;
 }
 
+/** Marks round the rim, like the ones on a lens. Every fifth is longer and amber. */
+function ticks(count, major) {
+  let d = '';
+  for (let i = 0; i < count; i += 1) {
+    if ((i % 5 === 0) !== major) continue;
+    const angle = (i / count) * 360 - 90;
+    const [x1, y1] = polar(angle, R + 7);
+    const [x2, y2] = polar(angle, R + (major ? 15 : 12));
+    d += `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  }
+  return d;
+}
+
 function shuffle(items) {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i -= 1) {
@@ -106,16 +125,25 @@ export function sampleCandidates(pool, size = SEGMENT_COUNT) {
 export function createWheel(svg) {
   const defs = el('defs');
   const rotor = el('g', { class: 'wheel-rotor' });
-  svg.append(defs, rotor);
-
-  // Static pointer at 12 o'clock, drawn after the rotor so it sits on top.
+  // The marks fall outside the viewBox and show because the svg's overflow is visible. Growing the
+  // viewBox instead would move the point the rotor turns about.
   svg.append(
-    el('circle', { class: 'wheel-hub', cx: CX, cy: CY, r: HUB_R }),
-    el('path', { class: 'wheel-pointer', d: `M ${CX - 16} 6 L ${CX + 16} 6 L ${CX} 42 Z` })
+    defs,
+    el('path', { class: 'wheel-ticks', d: ticks(120, false) }),
+    el('path', { class: 'wheel-ticks wheel-ticks--major', d: ticks(120, true) }),
+    el('circle', { class: 'wheel-ground', cx: CX, cy: CY, r: R }),
+    rotor
+  );
+
+  // Rim and pointer stand still, drawn after the rotor so they sit on top. The hub is the button.
+  svg.append(
+    el('circle', { class: 'wheel-rim', cx: CX, cy: CY, r: R }),
+    el('path', { class: 'wheel-pointer', d: `M ${CX - 14} -14 L ${CX + 14} -14 L ${CX} 20 Z` })
   );
 
   let rotation = 0; // Accumulates so the wheel never visibly snaps backwards.
   let current = [];
+  let spun = false;
 
   function render(candidates) {
     current = candidates;
@@ -126,6 +154,11 @@ export function createWheel(svg) {
     if (n === 0) return;
 
     const span = 360 / n;
+    if (!spun) {
+      // Until the first spin, rest with the pointer in the middle of a wedge, not on a line.
+      rotation = -span / 2;
+      rotor.style.transform = `rotate(${rotation}deg)`;
+    }
     const clipId = 'wheel-wedge-clip';
     const path = wedgePath(span);
 
@@ -141,7 +174,10 @@ export function createWheel(svg) {
       // Segment centres run clockwise from 12 o'clock; the canonical wedge points right,
       // which is already 90° clockwise from 12, hence the offset.
       const centreFromTop = (i + 0.5) * span;
-      const group = el('g', { transform: `rotate(${centreFromTop - 90} ${CX} ${CY})` });
+      const group = el('g', {
+        class: `wheel-seg wheel-seg--${tintOf(i, n)}`,
+        transform: `rotate(${centreFromTop - 90} ${CX} ${CY})`,
+      });
 
       const clipped = el('g', { 'clip-path': `url(#${clipId})` });
       if (movie.thumb) {
@@ -159,21 +195,15 @@ export function createWheel(svg) {
       }
       clipped.append(
         path
-          ? el('path', { d: path, fill: PALETTE[i % PALETTE.length], 'fill-opacity': 0.66 })
-          : el('circle', {
-              cx: CX,
-              cy: CY,
-              r: R,
-              fill: PALETTE[0],
-              'fill-opacity': 0.66,
-            })
+          ? el('path', { class: 'wheel-tint', d: path })
+          : el('circle', { class: 'wheel-tint', cx: CX, cy: CY, r: R })
       );
       group.append(clipped);
 
       if (path) {
         group.append(el('path', { class: 'wheel-edge', d: path }));
       } else {
-        group.append(el('circle', { class: 'wheel-edge', cx: CX, cy: CY, r: R, fill: 'none' }));
+        group.append(el('circle', { class: 'wheel-edge', cx: CX, cy: CY, r: R }));
       }
 
       // Titles run along the radius, reading outward. On the wheel's left half that would be
@@ -181,10 +211,10 @@ export function createWheel(svg) {
       const rot = (centreFromTop - 90 + 360) % 360;
       const flipped = rot > 90 && rot < 270;
       const inner = HUB_R + 14;
-      const outer = R - 14;
+      const outer = R - 19; // Clear of the pointer's tip.
       const text = el('text', {
         class: 'wheel-label',
-        y: CY + 4,
+        y: CY + 5,
         'paint-order': 'stroke',
         ...(flipped
           ? {
@@ -222,6 +252,7 @@ export function createWheel(svg) {
     const turns = MIN_TURNS + Math.floor(Math.random() * (MAX_TURNS - MIN_TURNS + 1));
     const jitter = (Math.random() - 0.5) * span * 0.7;
 
+    spun = true;
     const from = rotation;
     rotation = from + turns * 360 + delta + jitter;
 
