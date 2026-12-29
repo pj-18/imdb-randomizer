@@ -934,6 +934,11 @@ summary.review__heading {
   margin-top: 1.2rem;
 }
 
+/* as wide as 'Mark as watched', so the link beside it stays put when it turns to 'Watched' */
+.pick__actions .chip {
+  min-width: 10em;
+}
+
 /* the words come up one after another while the poster travels */
 .pick__body > * {
   animation: rise 0.7s var(--ease-out) both;
