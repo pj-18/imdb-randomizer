@@ -7,36 +7,37 @@
  *
  * The winner is chosen *first* and the animation is then aimed at it, rather than reading a
  * result off a rendered angle. That makes the outcome correct by construction — no rounding
- * or easing quirk can disagree with what the pointer shows.
+ * or easing quirk can disagree with what the light shows.
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const CX = 200;
 const CY = 200;
-const R = 190;
-const HUB_R = 62;
+const R = 199;
+/** Titles run along this circle, just inside the rim. */
+const LABEL_R = 179;
+/** Half the height of a capital, to centre a title on that circle whichever way up it is. */
+const HALF_CAP = 5;
 
-export const SEGMENT_COUNT = 12;
+/** Few enough for a title to be read at a glance. */
+export const SEGMENT_COUNT = 8;
 
-const SPIN_MS = 4500;
+/** The light falling on the wheel, and the winner's poster in it. As wide as one of 8 wedges. */
+const LIGHT_DEG = 45;
+const ART_R = 162;
+
+const SPIN_MS = 5200;
 const MIN_TURNS = 4;
 const MAX_TURNS = 6;
+/** Dips below zero, so the wheel is drawn back a few degrees first, then coasts to a stop. */
+const SPIN_EASING = 'cubic-bezier(0.3, -0.06, 0.2, 1)';
+/** When the wheel is at its fastest, and titles can be turned over without it showing. */
+const BLUR_MS = 1200;
+
 const TITLE_MAX_CHARS = 15;
 
-/**
- * Wedge tints, laid over the poster so the title stays legible: the colours of nextwatch's own
- * poster on urstrulypj.in. The fills are in styles.css (.wheel-seg--*).
- */
-const TINTS = ['amber', 'dark', 'red'];
-
-/** Tints in turn, except where the last wedge would match the first, which it sits beside. */
-function tintOf(i, n) {
-  const clash = n > 1 && i === n - 1 && i % TINTS.length === 0;
-  return TINTS[clash ? 1 : i % TINTS.length];
-}
-
-const prefersReducedMotion = () =>
+export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function el(name, attrs = {}) {
@@ -51,35 +52,33 @@ function polar(deg, radius) {
   return [CX + radius * Math.cos(rad), CY + radius * Math.sin(rad)];
 }
 
+const at = (deg, radius) => polar(deg, radius).map((v) => v.toFixed(3)).join(' ');
+
 /**
- * A wedge centred on 0° (pointing right). Every segment reuses this one shape and is
- * rotated into place, which keeps the geometry — and the clip path — simple.
+ * A wedge centred on 12 o'clock, where the light falls.
  */
-function wedgePath(spanDeg) {
-  // A full circle has no distinct start and end point, so an arc would render as nothing.
-  if (spanDeg >= 360) return null;
-  const [x1, y1] = polar(-spanDeg / 2, R);
-  const [x2, y2] = polar(spanDeg / 2, R);
-  const largeArc = spanDeg > 180 ? 1 : 0;
-  return `M ${CX} ${CY} L ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+function wedge(spanDeg, radius, attrs = {}) {
+  const from = at(-90 - spanDeg / 2, radius);
+  const to = at(-90 + spanDeg / 2, radius);
+  const d = `M ${CX} ${CY} L ${from} A ${radius} ${radius} 0 0 1 ${to} Z`;
+  return el('path', { d, ...attrs });
 }
 
 /**
- * Trims a label to the space actually available along the radius.
+ * Trims a label to the length of its arc.
  *
- * A fixed character count is not good enough — at 13px, "Tôkyô monogata…" measures 134px
- * against a 100px budget, so 147 of the 250 titles would have run under the hub. Measuring
- * the rendered text is the only way to be sure it fits. It has to be measured again once the web
- * font is in, so app.js renders the wheel a second time then.
+ * A fixed character count is not good enough, as letters differ so much in width. Measuring the
+ * rendered text is the only way to be sure it fits. It has to be measured again once the web font
+ * is in, so app.js renders the wheel a second time then.
  */
 function fitLabel(node, full, budget) {
-  node.textContent = full;
+  const cut = (length) => `${full.slice(0, length).replace(/[\s\-–—:,.]+$/, '')}…`;
   const measure = () => node.getComputedTextLength();
+  node.textContent = full;
 
   // Returns 0 when the SVG is not being rendered; fall back to a conservative cut.
   if (measure() === 0) {
-    node.textContent =
-      full.length > TITLE_MAX_CHARS ? `${full.slice(0, TITLE_MAX_CHARS - 1).trimEnd()}…` : full;
+    if (full.length > TITLE_MAX_CHARS) node.textContent = cut(TITLE_MAX_CHARS - 1);
     return;
   }
   if (measure() <= budget) return;
@@ -88,24 +87,11 @@ function fitLabel(node, full, budget) {
   let hi = full.length;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    node.textContent = `${full.slice(0, mid).trimEnd()}…`;
+    node.textContent = cut(mid);
     if (measure() <= budget) lo = mid;
     else hi = mid - 1;
   }
-  node.textContent = `${full.slice(0, lo).trimEnd()}…`;
-}
-
-/** Marks round the rim, like the ones on a lens. Every fifth is longer and amber. */
-function ticks(count, major) {
-  let d = '';
-  for (let i = 0; i < count; i += 1) {
-    if ((i % 5 === 0) !== major) continue;
-    const angle = (i / count) * 360 - 90;
-    const [x1, y1] = polar(angle, R + 7);
-    const [x2, y2] = polar(angle, R + (major ? 15 : 12));
-    d += `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
-  }
-  return d;
+  node.textContent = cut(lo);
 }
 
 function shuffle(items) {
@@ -122,113 +108,128 @@ export function sampleCandidates(pool, size = SEGMENT_COUNT) {
   return shuffle(pool).slice(0, Math.min(size, pool.length));
 }
 
+/** An arc for titles to sit on, centred on 12 o'clock. The turned one reads from the other side. */
+function labelArc(spanDeg, turned) {
+  const radius = LABEL_R + (turned ? HALF_CAP : -HALF_CAP);
+  const left = at(-90 - spanDeg / 2, radius);
+  const right = at(-90 + spanDeg / 2, radius);
+  const [from, to, sweep] = turned ? [right, left, 0] : [left, right, 1];
+  return el('path', {
+    id: turned ? 'wheel-arc-turned' : 'wheel-arc',
+    d: `M ${from} A ${radius} ${radius} 0 0 ${sweep} ${to}`,
+  });
+}
+
+function fixedDefs() {
+  const defs = el('defs');
+  const light = el('radialGradient', {
+    id: 'wheel-light',
+    gradientUnits: 'userSpaceOnUse',
+    cx: CX,
+    cy: CY - R,
+    r: R * 0.8,
+  });
+  light.append(
+    el('stop', { offset: 0, 'stop-color': '#ffd9a0', 'stop-opacity': 0.42 }),
+    el('stop', { offset: 1, 'stop-color': '#ffb627', 'stop-opacity': 0 })
+  );
+  const clip = el('clipPath', { id: 'wheel-art-clip', clipPathUnits: 'userSpaceOnUse' });
+  clip.append(wedge(LIGHT_DEG, ART_R));
+  defs.append(light, clip);
+  return defs;
+}
+
 export function createWheel(svg) {
   const defs = el('defs');
   const rotor = el('g', { class: 'wheel-rotor' });
-  // The marks fall outside the viewBox and show because the svg's overflow is visible. Growing the
-  // viewBox instead would move the point the rotor turns about.
+  // The disc and the light stand still; only the titles and the lines between them turn. The hub
+  // is the button.
   svg.append(
+    fixedDefs(),
     defs,
-    el('path', { class: 'wheel-ticks', d: ticks(120, false) }),
-    el('path', { class: 'wheel-ticks wheel-ticks--major', d: ticks(120, true) }),
-    el('circle', { class: 'wheel-ground', cx: CX, cy: CY, r: R }),
+    el('circle', { class: 'wheel-disc', cx: CX, cy: CY, r: R }),
+    wedge(LIGHT_DEG, R, { fill: 'url(#wheel-light)' }),
     rotor
   );
 
-  // Rim and pointer stand still, drawn after the rotor so they sit on top. The hub is the button.
-  svg.append(
-    el('circle', { class: 'wheel-rim', cx: CX, cy: CY, r: R }),
-    el('path', { class: 'wheel-pointer', d: `M ${CX - 14} -14 L ${CX + 14} -14 L ${CX} 20 Z` })
-  );
-
-  let rotation = 0; // Accumulates so the wheel never visibly snaps backwards.
+  let rotation = 0;
   let current = [];
-  let spun = false;
+  let labels = [];
+
+  /** Turns over the titles on the lower half, so that none is upside down when it stops. */
+  function orient() {
+    labels.forEach((label, i) => {
+      const deg = ((((i + 0.5) * 360) / labels.length + rotation) % 360 + 360) % 360;
+      label.setAttribute('href', deg > 100 && deg < 260 ? '#wheel-arc-turned' : '#wheel-arc');
+    });
+  }
 
   function render(candidates) {
     current = candidates;
+    labels = [];
     rotor.replaceChildren();
+    rotor.classList.remove('has-winner');
     defs.replaceChildren();
 
     const n = candidates.length;
     if (n === 0) return;
 
     const span = 360 / n;
-    if (!spun) {
-      // Until the first spin, rest with the pointer in the middle of a wedge, not on a line.
-      rotation = -span / 2;
-      rotor.style.transform = `rotate(${rotation}deg)`;
-    }
-    const clipId = 'wheel-wedge-clip';
-    const path = wedgePath(span);
+    // Rest with a title in the light, not a line.
+    rotation = -span / 2;
+    rotor.style.transform = `rotate(${rotation}deg)`;
 
-    const clip = el('clipPath', { id: clipId, clipPathUnits: 'userSpaceOnUse' });
-    clip.append(
-      path
-        ? el('path', { d: path })
-        : el('circle', { cx: CX, cy: CY, r: R })
-    );
-    defs.append(clip);
+    // Kept short of a half turn, so that with one or two films the title doesn't wrap round.
+    const labelSpan = Math.min(span, 150);
+    const labelBudget = (labelSpan / 180) * Math.PI * (LABEL_R - HALF_CAP) - 18;
+    defs.append(labelArc(labelSpan, false), labelArc(labelSpan, true));
 
     candidates.forEach((movie, i) => {
-      // Segment centres run clockwise from 12 o'clock; the canonical wedge points right,
-      // which is already 90° clockwise from 12, hence the offset.
-      const centreFromTop = (i + 0.5) * span;
       const group = el('g', {
-        class: `wheel-seg wheel-seg--${tintOf(i, n)}`,
-        transform: `rotate(${centreFromTop - 90} ${CX} ${CY})`,
+        class: 'wheel-seg',
+        transform: `rotate(${(i + 0.5) * span} ${CX} ${CY})`,
       });
-
-      const clipped = el('g', { 'clip-path': `url(#${clipId})` });
-      if (movie.thumb) {
-        const img = el('image', {
-          href: movie.thumb,
-          x: CX,
-          y: CY - R / 2,
-          width: R,
-          height: R,
-          preserveAspectRatio: 'xMidYMid slice',
-        });
-        // A blocked or dead poster must not leave a transparent hole.
-        img.addEventListener('error', () => img.remove());
-        clipped.append(img);
-      }
-      clipped.append(
-        path
-          ? el('path', { class: 'wheel-tint', d: path })
-          : el('circle', { class: 'wheel-tint', cx: CX, cy: CY, r: R })
-      );
-      group.append(clipped);
-
-      if (path) {
-        group.append(el('path', { class: 'wheel-edge', d: path }));
-      } else {
-        group.append(el('circle', { class: 'wheel-edge', cx: CX, cy: CY, r: R }));
-      }
-
-      // Titles run along the radius, reading outward. On the wheel's left half that would be
-      // upside down, so those get flipped about the middle of the text run.
-      const rot = (centreFromTop - 90 + 360) % 360;
-      const flipped = rot > 90 && rot < 270;
-      const inner = HUB_R + 14;
-      const outer = R - 19; // Clear of the pointer's tip.
-      const text = el('text', {
-        class: 'wheel-label',
-        y: CY + 5,
-        'paint-order': 'stroke',
-        ...(flipped
-          ? {
-              x: CX + inner,
-              'text-anchor': 'start',
-              transform: `rotate(180 ${CX + (inner + outer) / 2} ${CY})`,
-            }
-          : { x: CX + outer, 'text-anchor': 'end' }),
-      });
+      const text = el('text', { class: 'wheel-label', 'text-anchor': 'middle' });
+      const label = el('textPath', { href: '#wheel-arc', startOffset: '50%' });
+      text.append(label);
       group.append(text);
       rotor.append(group);
+      labels.push(label);
       // Measured after it is in the document, where it has a rendered length.
-      fitLabel(text, movie.title, outer - inner);
+      fitLabel(label, movie.title, labelBudget);
     });
+
+    if (n > 1) {
+      let d = '';
+      for (let i = 0; i < n; i += 1) d += `M ${CX} ${CY} L ${at(i * span - 90, R)} `;
+      rotor.append(el('path', { class: 'wheel-lines', d }));
+    }
+    orient();
+  }
+
+  /** Shows the winner's poster in the light and turns the other titles down, until next render. */
+  function reveal(index) {
+    const { poster, thumb } = current[index];
+    const group = rotor.children[index];
+    const src = poster || thumb;
+    if (src) {
+      const width = 2 * ART_R * Math.sin((LIGHT_DEG / 360) * Math.PI);
+      const art = el('image', {
+        class: 'wheel-art',
+        href: src,
+        x: CX - width / 2,
+        y: CY - ART_R,
+        width,
+        height: width * 1.5,
+        preserveAspectRatio: 'xMidYMid slice',
+        'clip-path': 'url(#wheel-art-clip)',
+      });
+      // Without it, the title in the light says enough.
+      art.addEventListener('error', () => art.remove());
+      group.prepend(art);
+    }
+    group.classList.add('is-winner');
+    rotor.classList.add('has-winner');
   }
 
   /**
@@ -243,21 +244,20 @@ export function createWheel(svg) {
     const winner = candidates[index];
     const span = 360 / n;
 
-    // Rotation that brings segment `index` under the pointer, plus whole turns and a
-    // little jitter so it does not always stop dead centre.
+    // Rotation that brings segment `index` to the middle of the light, plus whole turns.
     const centreFromTop = (index + 0.5) * span;
     const targetMod = (360 - centreFromTop) % 360;
     const currentMod = ((rotation % 360) + 360) % 360;
     const delta = (targetMod - currentMod + 360) % 360;
     const turns = MIN_TURNS + Math.floor(Math.random() * (MAX_TURNS - MIN_TURNS + 1));
-    const jitter = (Math.random() - 0.5) * span * 0.7;
 
-    spun = true;
     const from = rotation;
-    rotation = from + turns * 360 + delta + jitter;
+    rotation = from + turns * 360 + delta;
 
     const settle = () => {
       rotor.style.transform = `rotate(${rotation}deg)`;
+      orient();
+      reveal(index);
       return winner;
     };
 
@@ -265,8 +265,11 @@ export function createWheel(svg) {
 
     const animation = rotor.animate(
       [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${rotation}deg)` }],
-      { duration: SPIN_MS, easing: 'cubic-bezier(0.17, 0.67, 0.12, 0.99)', fill: 'forwards' }
+      { duration: SPIN_MS, easing: SPIN_EASING, fill: 'forwards' }
     );
+
+    setTimeout(orient, BLUR_MS);
+    new Image().src = winner.poster || winner.thumb || ''; // So that it is there on landing.
 
     return animation.finished.then(() => {
       animation.cancel(); // Hand the final angle to a plain style so it survives re-render.

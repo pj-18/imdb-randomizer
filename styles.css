@@ -39,12 +39,6 @@
   --ticket-soft: rgb(27 25 28 / 0.72);
   --ticket-line: rgb(27 25 28 / 0.35);
 
-  /* the wheel: the colours of nextwatch's poster on urstrulypj.in. The red is the deeper one
-     from that site's ticket, because cream text on its bright red is only 2.9:1. */
-  --wheel-ground: #241b16;
-  --wheel-dark: #4a3d31;
-  --wheel-red: #c4301a;
-
   --f-display: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
   --edge: clamp(1.1rem, 3.2vw, 3rem);
   --max: 86rem;
@@ -224,16 +218,8 @@ button {
     background:
       linear-gradient(rgb(13 12 10 / 0.6), transparent 22%),
       linear-gradient(0deg, rgb(13 12 10 / 0.94), rgb(13 12 10 / 0.5) 18%, transparent 45%),
-      linear-gradient(90deg, rgb(13 12 10 / 0.88), rgb(13 12 10 / 0.76) 48%, rgb(13 12 10 / 0.3) 72%);
+      linear-gradient(90deg, rgb(13 12 10 / 0.88), rgb(13 12 10 / 0.76) 48%, rgb(13 12 10 / 0.45) 72%);
   }
-}
-
-.scene-credit {
-  min-height: 1.5em;
-  margin-top: 0.2rem;
-  color: var(--soft);
-  font-size: 0.8125rem;
-  text-align: center;
 }
 
 /* house lights down: a warm lamp by the wheel, the seats' red below */
@@ -583,7 +569,7 @@ button {
 
 .wheel-wrap {
   position: relative;
-  width: min(100% - 1.5rem, 34rem);
+  width: min(100%, 34rem);
   aspect-ratio: 1;
   margin-inline: auto;
 }
@@ -595,11 +581,11 @@ button {
   }
 }
 
-/* the line of light: down from the projector to the pointer */
+/* the line of light: down from the projector to the wheel, where it marks the pick */
 .beam {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% - 2px);
   width: 3px;
   height: 2.4rem;
   margin-left: -1.5px;
@@ -622,7 +608,6 @@ button {
 .wheel {
   width: 100%;
   height: 100%;
-  overflow: visible;
 }
 
 .wheel-rotor {
@@ -630,71 +615,49 @@ button {
   transform-origin: 50% 50%;
 }
 
-.wheel-ground {
-  fill: var(--wheel-ground);
+/* dark glass, with the still showing through */
+.wheel-disc {
+  fill: rgb(13 12 10 / 0.72);
+  stroke: var(--hair);
 }
 
-.wheel-tint {
-  fill-opacity: 0.74;
+.wheel-lines {
+  fill: none;
+  stroke: rgb(243 234 216 / 0.1);
 }
 
-.wheel-seg--amber .wheel-tint {
-  fill: var(--amber);
-  fill-opacity: 0.82;
+.wheel-seg {
+  transition: opacity 0.6s ease;
 }
 
-.wheel-seg--dark .wheel-tint {
-  fill: var(--wheel-dark);
-}
-
-.wheel-seg--red .wheel-tint {
-  fill: var(--wheel-red);
+.has-winner .wheel-seg:not(.is-winner) {
+  opacity: 0.35;
 }
 
 .wheel-label {
   font-family: var(--f-display);
-  font-size: 15px;
-  font-stretch: 72%;
-  font-weight: 620;
+  font-size: 14px;
+  font-stretch: 88%;
+  font-weight: 400;
   fill: var(--paper);
-  stroke: rgb(20 12 8 / 0.6);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
 }
 
-.wheel-seg--amber .wheel-label {
-  fill: var(--ticket-ink);
-  stroke: rgb(255 182 39 / 0.75);
+/* the wheel is drawn smaller there, and its lettering with it */
+@media (max-width: 47.99rem) {
+  .wheel-label {
+    font-size: 16px;
+    font-stretch: 80%;
+  }
 }
 
-.wheel-edge {
-  fill: none;
-  stroke: var(--wheel-ground);
-  stroke-width: 2;
+.wheel-art {
+  animation: wheel-art 0.7s ease both;
 }
 
-.wheel-rim {
-  fill: none;
-  stroke: var(--ticket);
-  stroke-width: 4;
-}
-
-.wheel-ticks {
-  fill: none;
-  stroke: var(--soft);
-  stroke-width: 0.8;
-}
-
-.wheel-ticks--major {
-  stroke: var(--amber);
-  stroke-width: 1.4;
-}
-
-.wheel-pointer {
-  fill: var(--ticket);
-  stroke: var(--wheel-ground);
-  stroke-width: 4;
-  stroke-linejoin: round;
+@keyframes wheel-art {
+  from {
+    opacity: 0;
+  }
 }
 
 .spin-btn {
@@ -706,7 +669,6 @@ button {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: var(--ticket);
-  box-shadow: 0 0 0 clamp(4px, 0.5vw, 7px) var(--wheel-ground);
   color: var(--ticket-ink);
   font-size: clamp(1.5rem, 2.6vw, 2.5rem);
   font-weight: 330;

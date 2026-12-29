@@ -42,12 +42,12 @@ Everything is native ES modules — there is nothing to install, bundle, or comp
 
 It is styled to match the home page of [urstrulypj](https://github.com/pj-18/urstrulypj), without
 the WebGL: the same colours, typeface, logo and small pieces, copied from that repo's
-`src/styles/global.css` and `take.css`. The wheel's colours are those of `NextwatchPoster.astro`
-there. If the main site's look changes, change it here too. It is dark only, like the main site.
+`src/styles/global.css` and `take.css`. If the main site's look changes, change it here too. It is
+dark only, like the main site.
 
 ### The background
 
-Behind the page are wide stills from the 12 films on the wheel, changing every ten seconds. When the
+Behind the page are wide stills from the 8 films on the wheel, changing every ten seconds. When the
 wheel stops, the still is the picked film's. It dims while the wheel turns and further down the page.
 With `prefers-reduced-motion: reduce` it doesn't drift or change by itself, and with the browser's
 data saver on it isn't loaded at all.
@@ -64,16 +64,21 @@ back to in-memory state and shows a notice — it still works, it just won't per
 
 ### The wheel
 
-250 segments would be unreadable slivers, so each spin samples 12 films from the *unwatched*
+250 segments would be unreadable slivers, so each spin samples 8 films from the *unwatched*
 pool onto readable wedges. Because the sample is redrawn every spin, every unwatched film stays
 reachable, and a watched one can never be drawn.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off
-a rendered angle — so the pointer and the result card can't disagree. Labels are trimmed by
-measured width, not character count, so no title runs under the hub. They are measured again once the
-web font has loaded.
+a rendered angle — so the wheel and the result card can't disagree.
 
-`prefers-reduced-motion: reduce` skips the spin animation and reveals the result immediately.
+The wheel is kept plain, as the still behind it is the picture: titles on dark glass, and one light
+that marks the pick. The winner's poster shows in the light for a moment before the page moves to the
+ticket. Titles on the lower half are turned over so that none is upside down, and that is worked out
+again for each stop while the wheel is at its fastest. They are trimmed by measured width, not
+character count, so none runs into the next, and measured again once the web font has loaded.
+
+`prefers-reduced-motion: reduce` skips the spin animation and the pause, and reveals the result
+immediately.
 
 ## Refreshing the data
 

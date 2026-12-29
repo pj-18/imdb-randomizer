@@ -8,7 +8,7 @@
 import { loadMovies, allGenres, allDecades } from './data.js';
 import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
-import { createWheel, sampleCandidates } from './wheel.js';
+import { createWheel, prefersReducedMotion, sampleCandidates } from './wheel.js';
 import { createChart } from './chart.js';
 import { createScene } from './scene.js';
 import { starRow } from './stars.js';
@@ -47,7 +47,6 @@ const dom = {
   barTotal: $('bar-total'),
   storageWarning: $('storage-warning'),
   scene: $('scene'),
-  sceneCredit: $('scene-credit'),
   tonight: $('tonight'),
 };
 
@@ -58,15 +57,20 @@ const state = {
   pick: null,
   spinning: false,
   candidates: [],
+  /** The films on the wheel haven't been spun yet and are still a fair sample of the pool. */
+  fresh: false,
   showAll: false,
 };
 
 /** Films in the grid before "Show all" is pressed. */
 const GRID_FIRST = 48;
 
+/** How long the winner's poster shows on the wheel before the page moves on to the ticket. */
+const LANDED_MS = 1500;
+
 const chart = createChart(dom.chartRoot);
 const wheel = createWheel(dom.wheelSvg);
-const scene = createScene(dom.scene, dom.sceneCredit, [dom.tonight, dom.resultPanel]);
+const scene = createScene(dom.scene, [dom.tonight, dom.resultPanel]);
 const dateFmt = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -87,6 +91,7 @@ function setWatched(id, watched) {
     state.watched.delete(id);
     unmarkWatched(id);
   }
+  state.fresh = false;
   render();
 }
 
@@ -343,6 +348,7 @@ function render() {
 function refreshCandidates() {
   const pool = spinnablePool(state.movies, state.filters, state.watched);
   state.candidates = sampleCandidates(pool);
+  state.fresh = true;
   wheel.render(state.candidates);
   scene.play(state.candidates);
 }
@@ -350,15 +356,17 @@ function refreshCandidates() {
 async function onSpin() {
   if (state.spinning) return;
 
-  // Re-sample now rather than after the previous result, so the pointer always keeps
-  // pointing at the film the last spin actually landed on.
-  refreshCandidates();
+  // Re-sample now rather than after the previous result, so the light always stays
+  // on the film the last spin actually landed on. The first spin keeps the films
+  // already showing.
+  if (!state.fresh) refreshCandidates();
   if (state.candidates.length === 0) {
     render();
     return;
   }
 
   state.spinning = true;
+  state.fresh = false;
   state.pick = null;
   dom.spin.disabled = true;
   dom.wheelStatus.textContent = 'Spinning…';
@@ -367,9 +375,11 @@ async function onSpin() {
 
   try {
     const winner = await wheel.spin(state.candidates);
+    scene.hold(winner);
+    scene.dim(false);
+    dom.wheelStatus.textContent = `Landed on ${winner.title}.`;
+    if (!prefersReducedMotion()) await new Promise((done) => setTimeout(done, LANDED_MS));
     state.pick = winner;
-    if (winner) scene.hold(winner);
-    dom.wheelStatus.textContent = winner ? `Landed on ${winner.title}.` : '';
   } finally {
     state.spinning = false;
     scene.dim(false);
@@ -493,7 +503,10 @@ async function init() {
   render();
 
   // Labels are trimmed to their measured width, which changes when the web font arrives.
-  document.fonts?.ready.then(() => wheel.render(state.candidates));
+  // Not once it has been spun, as that would put the wheel back to where it started.
+  document.fonts?.ready.then(() => {
+    if (state.fresh) wheel.render(state.candidates);
+  });
 }
 
 init();

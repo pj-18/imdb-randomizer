@@ -20,10 +20,9 @@ function sized(url) {
 
 /**
  * @param {HTMLElement} root the fixed layer
- * @param {HTMLElement} credit names the film on screen
  * @param {HTMLElement[]} stages sections the still is lit behind; it dims everywhere else
  */
-export function createScene(root, credit, stages) {
+export function createScene(root, stages) {
   const off = navigator.connection?.saveData === true;
   const stills = root.querySelector('.scene__stills');
   const dead = new Set(); // Stills that failed to load, so they are not tried again.
@@ -67,7 +66,6 @@ export function createScene(root, credit, stages) {
     const old = [...stills.children];
     stills.append(img);
     onScreen = film;
-    credit.textContent = `On screen: ${film.title} (${film.year})`;
     // The old one stays underneath until it is fully covered.
     setTimeout(() => old.forEach((node) => node.remove()), reducedMotion.matches ? 0 : FADE_MS);
     return true;
