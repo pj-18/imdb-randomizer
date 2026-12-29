@@ -5,7 +5,7 @@
  * storage and then calls render(), so the wheel, chart, history and grid can never disagree.
  */
 
-import { loadMovies, imdbUrl, allGenres, allDecades } from './data.js';
+import { loadMovies, allGenres, allDecades } from './data.js';
 import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
 import { createWheel, sampleCandidates } from './wheel.js';
@@ -27,6 +27,7 @@ const dom = {
   resultGenres: $('result-genres'),
   resultDirectors: $('result-directors'),
   resultPlot: $('result-plot'),
+  resultReview: $('result-review'),
   resultWatched: $('result-watched'),
   resultLink: $('result-link'),
   chartRoot: $('chart-root'),
@@ -76,6 +77,29 @@ function setWatched(id, watched) {
 
 /* ---------- rendering ---------- */
 
+/** PJ's review, one paragraph per item. One with spoilers stays shut until it is opened. */
+function renderReview(movie) {
+  // Marking the film watched re-renders the card; that must not shut a review being read.
+  if (dom.resultReview.dataset.film === movie.id) return;
+  dom.resultReview.dataset.film = movie.id;
+  dom.resultReview.hidden = movie.review.length === 0;
+
+  const heading = document.createElement(movie.spoilers ? 'summary' : 'h4');
+  heading.className = 'review__heading';
+  heading.textContent = movie.spoilers ? "PJ's review (contains spoilers)" : "PJ's review";
+
+  const paragraphs = movie.review.map((text) => {
+    const p = document.createElement('p');
+    p.className = 'review__text';
+    p.textContent = text;
+    return p;
+  });
+
+  const box = document.createElement(movie.spoilers ? 'details' : 'div');
+  box.append(heading, ...paragraphs);
+  dom.resultReview.replaceChildren(box);
+}
+
 function renderResult() {
   const movie = state.pick;
   if (!movie) {
@@ -90,7 +114,8 @@ function renderResult() {
   dom.resultPoster.alt = `Poster for ${movie.title}`;
 
   dom.resultTitle.textContent = movie.title;
-  dom.resultRating.textContent = `★ ${movie.rating?.toFixed(1) ?? '—'}`;
+  dom.resultRating.textContent = `★ ${movie.rating} / 5`;
+  dom.resultRating.setAttribute('aria-label', `PJ rated it ${movie.rating} out of 5`);
   dom.resultYear.textContent = movie.year ?? '';
 
   dom.resultGenres.replaceChildren(
@@ -106,7 +131,8 @@ function renderResult() {
     ? `Directed by ${movie.directors.join(', ')}`
     : '';
   dom.resultPlot.textContent = movie.plot;
-  dom.resultLink.href = imdbUrl(movie.id);
+  renderReview(movie);
+  dom.resultLink.href = movie.url;
 
   const isWatched = state.watched.has(movie.id);
   dom.resultWatched.setAttribute('aria-pressed', String(isWatched));
@@ -354,7 +380,7 @@ function setupTabs() {
 
 async function init() {
   dom.spin.disabled = true;
-  dom.wheelStatus.textContent = 'Loading the Top 250…';
+  dom.wheelStatus.textContent = 'Loading the top 250…';
 
   try {
     state.movies = await loadMovies();

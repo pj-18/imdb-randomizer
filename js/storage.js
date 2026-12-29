@@ -1,8 +1,11 @@
 /**
  * Watched-state persistence.
  *
- * Keyed on the IMDb `tt…` id rather than an array index, so regenerating movies.json
- * (which reorders entries) can never scramble someone's saved progress.
+ * Keyed on each film's own id (its IMDb `tt…` id, or `lb:<slug>` without one) rather than an
+ * array index, so regenerating movies.json (which reorders entries) can never scramble
+ * someone's saved progress.
+ *
+ * The key's name is from when the list was IMDb's. Renaming it would wipe everyone's progress.
  *
  * Clearing browser data removes the key, which resets counts to 0/250 — the requested behavior.
  */

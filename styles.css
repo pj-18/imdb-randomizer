@@ -373,7 +373,32 @@ h3 {
   color: #ffffff;
 }
 
-.imdb-link {
+.review {
+  margin: 0 0 14px;
+  padding-left: 12px;
+  border-left: 3px solid var(--border-strong);
+  font-size: 0.9rem;
+}
+
+.review__heading {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+summary.review__heading {
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.review__text {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.film-link {
   color: var(--text-secondary);
   font-size: 0.9rem;
   min-height: 44px;

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>IMDb Top 250 Randomizer</title>
+    <title>PJ's Letterboxd Top 250 Randomizer</title>
     <meta
       name="description"
-      content="Spin a wheel to pick a film from the IMDb Top 250, track what you've watched, and see your progress."
+      content="Spin a wheel to pick a film from PJ's 250 highest-rated films on Letterboxd, track what you've watched, and see your progress."
     />
     <meta name="color-scheme" content="light dark" />
     <link rel="stylesheet" href="styles.css" />
@@ -17,9 +17,11 @@
   </head>
   <body>
     <header class="site-header">
-      <h1 class="site-title">Top 250 Randomizer</h1>
+      <h1 class="site-title">PJ's Top 250 Randomizer</h1>
       <p class="tagline">
-        Spin for something to watch. Mark it watched and it never comes round again.
+        The 250 films I rate highest on
+        <a href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener">Letterboxd</a>. Spin
+        for something to watch. Mark it watched and it never comes round again.
       </p>
       <p class="storage-warning" id="storage-warning" hidden>
         This browser is blocking site storage, so your watched list will reset when you leave.
@@ -54,12 +56,13 @@
             <ul class="chips chips--static" id="result-genres"></ul>
             <p class="result__directors" id="result-directors"></p>
             <p class="result__plot" id="result-plot"></p>
+            <div class="review" id="result-review" hidden></div>
             <div class="result__actions">
               <button class="toggle-btn" type="button" id="result-watched" aria-pressed="false">
                 Mark as watched
               </button>
-              <a class="imdb-link" id="result-link" href="#" target="_blank" rel="noopener">
-                View on IMDb
+              <a class="film-link" id="result-link" href="#" target="_blank" rel="noopener">
+                View on Letterboxd
               </a>
             </div>
           </div>
@@ -135,8 +138,8 @@
 
     <footer class="site-footer">
       <p>
-        Data from the IMDb Top 250, baked into this site at build time. Your watched list lives
-        only in this browser — clearing site data resets it to zero.
+        Ratings, reviews and film details from Letterboxd, checked once a day. Your watched list
+        lives only in this browser — clearing site data resets it to zero.
       </p>
     </footer>
 

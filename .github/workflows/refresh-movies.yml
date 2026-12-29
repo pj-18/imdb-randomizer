@@ -2,7 +2,7 @@ name: Refresh Movies Dataset
 
 on:
   schedule:
-    # Daily at 00:00 UTC
+    # Daily at 00:00 UTC, an hour after urstrulypj refreshes the film diary this reads
     - cron: '0 0 * * *'
 
   # Allow manual triggering via Actions tab (useful for testing)
@@ -39,9 +39,10 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       # Step 4: Run the fetch script
+      # Reads the Letterboxd diary and looks up films that are new to the list
       # Script validates exactly 250 entries; exits 1 on any error
       # Outputs go to stdout/stderr for workflow logs
-      - name: Fetch IMDb Top 250 dataset
+      - name: Fetch Letterboxd top 250 dataset
         run: node scripts/fetch-top250.mjs
 
       # Step 5: Detect if movies.json changed
@@ -66,7 +67,7 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         run: |
           git add movies.json
-          git commit -m "chore: refresh IMDb Top 250 dataset
+          git commit -m "chore: refresh Letterboxd top 250 dataset
 
           Automated daily refresh via GitHub Actions"
 
@@ -87,9 +88,9 @@ jobs:
           if [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
             echo "✅ **Dataset Updated and Pushed**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "The IMDb Top 250 dataset has been refreshed and committed to main." >> $GITHUB_STEP_SUMMARY
+            echo "The Letterboxd top 250 dataset has been refreshed and committed to main." >> $GITHUB_STEP_SUMMARY
           else
             echo "ℹ️ **No Changes**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "The IMDb Top 250 dataset hasn't changed since the last run." >> $GITHUB_STEP_SUMMARY
+            echo "The Letterboxd top 250 dataset hasn't changed since the last run." >> $GITHUB_STEP_SUMMARY
           fi

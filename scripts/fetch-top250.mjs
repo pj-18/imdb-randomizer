@@ -1,41 +1,43 @@
 #!/usr/bin/env node
 /**
- * Regenerates movies.json — the IMDb Top 250 dataset the page ships with.
+ * Regenerates movies.json — the 250 films PJ rates highest on Letterboxd.
  *
- * Why a build-time script instead of fetching in the browser:
- * GitHub Pages is a static host, so there is no server to keep an API credential in.
- * IMDb's own API is paid (AWS Data Exchange), Letterboxd's is approval-gated and uses an
- * OAuth2 client secret, and OMDb/TMDB keys would be readable by anyone viewing source.
- * Fetching here keeps any credential off the client, and the Top 250 changes a handful of
- * times a year so page-load freshness buys nothing.
+ * The ratings come from the full film diary that the urstrulypj repo keeps on its `data` branch
+ * and refreshes daily. The diary has no genres, directors, plot or IMDb id, so those are read from
+ * each film's public Letterboxd page. Details already in movies.json are reused: a daily run only
+ * looks up films that are new to the list.
  *
- * Usage: node scripts/fetch-top250.mjs [--source <url>] [--out <path>]
+ * Usage: node scripts/fetch-top250.mjs [--source <url>] [--out <path>] [--refresh]
+ *   --refresh  look every film up again instead of reusing saved details
  */
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const DEFAULT_SOURCE =
-  'https://raw.githubusercontent.com/movie-monk-b0t/top250/master/top250_min.json';
+  'https://raw.githubusercontent.com/pj-18/urstrulypj/data/letterboxd.json';
 
 const EXPECTED_COUNT = 250;
 
+// Kept gentle: these are someone else's pages, and only the first run needs many of them.
+const LOOKUPS_AT_ONCE = 4;
+const PAUSE_MS = 150;
+const ATTEMPTS = 4;
+const TIMEOUT_MS = 20_000;
+const USER_AGENT = 'Mozilla/5.0 (compatible; nextwatch-build/1.0)';
+
 function parseArgs(argv) {
-  const args = { source: DEFAULT_SOURCE, out: resolve(ROOT, 'movies.json') };
+  const args = { source: DEFAULT_SOURCE, out: resolve(ROOT, 'movies.json'), refresh: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--source' && argv[i + 1]) args.source = argv[++i];
     else if (argv[i] === '--out' && argv[i + 1]) args.out = resolve(argv[++i]);
+    else if (argv[i] === '--refresh') args.refresh = true;
   }
   return args;
-}
-
-/** IMDb image URLs carry their size in the name; ask for a bounded width. */
-function resizePoster(url, width) {
-  if (!url) return '';
-  return url.replace(/\._V1_.*?\.jpg$/i, `._V1_UX${width}.jpg`);
 }
 
 const ENTITIES = {
@@ -47,38 +49,149 @@ const ENTITIES = {
   '&nbsp;': ' ',
 };
 
-/**
- * The upstream titles and plots arrive HTML-escaped. The page renders them with
- * textContent, so anything left escaped would show up literally as "it&apos;s".
- * Decoding here keeps the shipped JSON clean.
- */
+/** The page renders with textContent, so anything left escaped would show up as "it&apos;s". */
 function decodeEntities(text) {
-  if (!text) return text;
-  return text
-    .replace(/&[a-zA-Z]+;/g, (m) => ENTITIES[m] ?? m)
+  return String(text ?? '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)));
+    .replace(/&[a-zA-Z]+;/g, (m) => ENTITIES[m] ?? m);
 }
 
-function normalize(raw) {
-  const id = (raw.imdb_url || '').match(/tt\d+/)?.[0] || '';
-  const year = Number.parseInt(raw.year, 10);
-  const rating = Number.parseFloat(raw.rating);
+/* ---------- choosing the films ---------- */
+
+/** letterboxd.com/pj_18/film/dune-2021/1/ → "dune-2021". The same for every viewing of a film. */
+const slugOf = (url) => url?.match(/\/film\/([^/?#]+)/)?.[1] ?? null;
+
+/** Letterboxd serves a few fixed poster sizes (230 and 460 are two); other widths are refused. */
+const posterAt = (url, width) =>
+  (url ?? '').replace(/-0-\d+-0-\d+-crop/, `-0-${width}-0-${width * 1.5}-crop`);
+
+/** All diary entries of one film, folded into one. */
+function foldFilm(slug, entries) {
+  const newestFirst = [...entries].sort(
+    (a, b) =>
+      (b.watched ?? '').localeCompare(a.watched ?? '') ||
+      (b.published ?? '').localeCompare(a.published ?? '')
+  );
+  const newest = newestFirst[0];
+  const reviewed = newestFirst.find((e) => e.review?.length);
+  const poster = newestFirst.find((e) => e.poster)?.poster;
 
   return {
-    id,
-    title: decodeEntities((raw.name || '').trim()),
-    year: Number.isFinite(year) ? year : null,
-    rating: Number.isFinite(rating) ? rating : null,
-    genres: Array.isArray(raw.genre) ? raw.genre.map(decodeEntities) : [],
-    directors: Array.isArray(raw.directors) ? raw.directors.map(decodeEntities) : [],
-    actors: Array.isArray(raw.actors) ? raw.actors.slice(0, 3).map(decodeEntities) : [],
-    plot: decodeEntities((raw.desc || '').trim()),
-    // Wheel segments use the small one; the result card uses the larger one.
-    thumb: resizePoster(raw.thumb_url || raw.image_url, 182),
-    poster: resizePoster(raw.image_url || raw.thumb_url, 500),
+    slug,
+    title: newest.title,
+    year: newest.year,
+    // The latest opinion counts, even if an older rating was higher.
+    rating: newestFirst.find((e) => e.rating != null)?.rating ?? null,
+    liked: entries.some((e) => e.liked),
+    review: reviewed?.review ?? [],
+    spoilers: reviewed?.spoilers ?? false,
+    // Link to the entry the review is on, so the card and the page behind it match.
+    url: (reviewed ?? newest).url,
+    thumb: posterAt(poster, 230),
+    poster: posterAt(poster, 460),
+    times: entries.length,
+    lastWatched: newest.watched ?? '',
   };
 }
+
+/** Half-star ratings tie a lot, so ties go to liked films, then rewatched ones, then recent ones. */
+function pickTop(entries) {
+  const bySlug = new Map();
+  for (const entry of entries) {
+    const slug = slugOf(entry.url);
+    if (!slug) continue;
+    if (!bySlug.has(slug)) bySlug.set(slug, []);
+    bySlug.get(slug).push(entry);
+  }
+
+  return [...bySlug]
+    .map(([slug, group]) => foldFilm(slug, group))
+    .filter((film) => film.rating !== null)
+    .sort(
+      (a, b) =>
+        b.rating - a.rating ||
+        Number(b.liked) - Number(a.liked) ||
+        b.times - a.times ||
+        b.lastWatched.localeCompare(a.lastWatched) ||
+        a.slug.localeCompare(b.slug)
+    )
+    .slice(0, EXPECTED_COUNT)
+    .map(({ times, lastWatched, ...film }) => film);
+}
+
+/* ---------- details from the film pages ---------- */
+
+/** The film page's HTML, or null if there is no such page. Throws if Letterboxd keeps refusing. */
+async function filmPage(slug) {
+  const url = `https://letterboxd.com/film/${encodeURIComponent(slug)}/`;
+  let problem;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': USER_AGENT, accept: 'text/html' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.status === 404) return null;
+      if (res.ok) return await res.text();
+      problem = `HTTP ${res.status}`;
+      if (res.status !== 429 && res.status < 500) break;
+    } catch (err) {
+      problem = err.message;
+    }
+    if (attempt < ATTEMPTS) await sleep(1000 * 2 ** attempt);
+  }
+  throw new Error(`${url}: ${problem}`);
+}
+
+const names = (people) =>
+  [people ?? []].flat().map((p) => decodeEntities(p.name).trim()).filter(Boolean);
+
+async function lookUp(slug) {
+  const html = await filmPage(slug);
+  let info = {};
+  if (html) {
+    const block = html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)?.[1] ?? '';
+    try {
+      info = JSON.parse(block.slice(block.indexOf('{'), block.lastIndexOf('}') + 1));
+    } catch {
+      throw new Error(`${slug}: could not read the film page, its layout may have changed`);
+    }
+  }
+  return {
+    // IMDb ids are what visitors' watched marks are saved under, so they stay the first choice.
+    id: html?.match(/imdb\.com\/title\/(tt\d+)/)?.[1] ?? `lb:${slug}`,
+    genres: [info.genre ?? []].flat().map(decodeEntities),
+    directors: names(info.director),
+    actors: names(info.actor).slice(0, 3),
+    plot: decodeEntities(info.description).trim(),
+  };
+}
+
+/** Details for every film: saved ones where they are complete, looked up otherwise. */
+async function detailsFor(films, saved) {
+  const details = new Map();
+  for (const m of saved) {
+    if (!m.slug || !/^tt\d+$/.test(m.id) || !m.genres?.length) continue;
+    const { id, genres, directors, actors, plot } = m;
+    details.set(m.slug, { id, genres, directors, actors, plot });
+  }
+
+  const todo = films.filter((film) => !details.has(film.slug));
+  process.stdout.write(`Looking up ${todo.length} film(s) on Letterboxd\n`);
+  const queue = [...todo];
+  const worker = async () => {
+    while (queue.length) {
+      const { slug } = queue.shift();
+      details.set(slug, await lookUp(slug));
+      await sleep(PAUSE_MS);
+    }
+  };
+  await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, worker));
+  return details;
+}
+
+/* ---------- output ---------- */
 
 /** Fails loudly rather than shipping a half-empty dataset. */
 function validate(movies) {
@@ -89,18 +202,14 @@ function validate(movies) {
 
   const seen = new Set();
   for (const m of movies) {
-    const label = m.title || '(untitled)';
-    if (!/^tt\d+$/.test(m.id)) problems.push(`${label}: bad or missing IMDb id`);
+    const label = m.title || m.slug;
     if (seen.has(m.id)) problems.push(`${label}: duplicate id ${m.id}`);
     seen.add(m.id);
-    if (!m.title) problems.push(`${m.id}: missing title`);
-    if (m.year === null) problems.push(`${label}: missing year`);
-    if (m.rating === null) problems.push(`${label}: missing rating`);
+    if (!m.title) problems.push(`${m.slug}: missing title`);
+    if (!Number.isInteger(m.year)) problems.push(`${label}: missing year`);
+    if (!(m.rating >= 0.5 && m.rating <= 5)) problems.push(`${label}: bad rating ${m.rating}`);
     if (!m.thumb) problems.push(`${label}: missing poster`);
-    if (!m.genres.length) problems.push(`${label}: missing genres`);
-    if (/&[a-zA-Z]+;|&#\d+;/.test(`${m.title} ${m.plot}`)) {
-      problems.push(`${label}: undecoded HTML entity`);
-    }
+    if (!/^https:\/\/letterboxd\.com\//.test(m.url)) problems.push(`${label}: bad link ${m.url}`);
   }
 
   if (problems.length) {
@@ -112,39 +221,73 @@ function validate(movies) {
   }
 }
 
+/** The page copes without these, so they are worth a look but not worth stopping for. */
+function warnAboutGaps(movies) {
+  const gaps = {
+    'IMDb id': (m) => m.id.startsWith('lb:'),
+    genres: (m) => !m.genres.length,
+    directors: (m) => !m.directors.length,
+    plot: (m) => !m.plot,
+  };
+  for (const [what, isMissing] of Object.entries(gaps)) {
+    const titles = movies.filter(isMissing).map((m) => m.title);
+    if (titles.length) process.stdout.write(`  no ${what}: ${titles.join(', ')}\n`);
+  }
+}
+
+async function readSaved(path) {
+  try {
+    const { movies } = JSON.parse(await readFile(path, 'utf8'));
+    return Array.isArray(movies) ? movies : [];
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
-  const { source, out } = parseArgs(process.argv.slice(2));
+  const { source, out, refresh } = parseArgs(process.argv.slice(2));
 
   process.stdout.write(`Fetching ${source}\n`);
-  const res = await fetch(source);
+  const res = await fetch(source, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Source returned HTTP ${res.status} ${res.statusText}`);
 
-  const raw = await res.json();
-  if (!Array.isArray(raw)) throw new Error('Expected the source to return a JSON array');
+  const { entries } = await res.json();
+  if (!Array.isArray(entries)) throw new Error('Expected the source to have a list of entries');
 
-  const movies = raw.map(normalize).sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title));
+  const films = pickTop(entries);
+  // Checked before any lookups, so a broken diary does not cost hundreds of page loads.
+  if (films.length !== EXPECTED_COUNT) {
+    throw new Error(`Expected ${EXPECTED_COUNT} rated films in the diary, got ${films.length}`);
+  }
+
+  const saved = await readSaved(out);
+  const details = await detailsFor(films, refresh ? [] : saved);
+  const movies = films.map((film) => ({ ...details.get(film.slug), ...film }));
   validate(movies);
 
+  const ratings = movies.map((m) => m.rating);
+  const summary =
+    `  ${movies.length} films rated ${Math.min(...ratings)}–${Math.max(...ratings)}, ` +
+    `${new Set(movies.flatMap((m) => m.genres)).size} genres\n`;
+
+  // A new timestamp on its own is not a change, and would mean a pointless commit every day.
+  if (JSON.stringify(movies) === JSON.stringify(saved)) {
+    process.stdout.write(`No changes to ${out}\n${summary}`);
+    return;
+  }
+
   const payload = {
-    // The source list carries no rank field, so we deliberately do not invent one.
-    // Movies are ordered by IMDb rating for display purposes only.
     generatedAt: new Date().toISOString(),
     source,
     count: movies.length,
     movies,
   };
-
-  await writeFile(out, `${JSON.stringify(payload, null, 0)}\n`, 'utf8');
-
-  const years = movies.map((m) => m.year);
-  process.stdout.write(
-    `Wrote ${out}\n` +
-      `  ${movies.length} movies, years ${Math.min(...years)}–${Math.max(...years)}, ` +
-      `${new Set(movies.flatMap((m) => m.genres)).size} genres\n`
-  );
+  await writeFile(out, `${JSON.stringify(payload)}\n`, 'utf8');
+  process.stdout.write(`Wrote ${out}\n${summary}`);
+  warnAboutGaps(movies);
 }
 
 main().catch((err) => {
   process.stderr.write(`\nfetch-top250 failed: ${err.message}\n`);
-  process.exit(1);
+  process.exitCode = 1;
 });
