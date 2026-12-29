@@ -339,6 +339,19 @@ body:has([data-stage='spinning']) .grain {
   color: var(--amber);
 }
 
+/* a site's logo in front of the words; the logo marks it as a link, so no underline */
+.more--logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  text-decoration: none;
+}
+
+.more--logo svg {
+  flex: none;
+  width: 2.1em;
+}
+
 /* A star shape repeated by a mask and cut to length by the width the script sets,
    so a half star is a real half star. */
 .star-row {
@@ -390,6 +403,11 @@ body:has([data-stage='spinning']) .grain {
 .chip[aria-pressed='true'] {
   background: var(--paper);
   color: var(--ink);
+}
+
+/* stays light under the pointer, or its dark text would sit on the dark hover colour */
+.chip[aria-pressed='true']:hover:not(:disabled) {
+  background: #fffaf0;
 }
 
 /* opens a panel: a small arrow drawn with two borders */
@@ -937,6 +955,22 @@ summary.review__heading {
 /* as wide as 'Mark as watched', so the link beside it stays put when it turns to 'Watched' */
 .pick__actions .chip {
   min-width: 10em;
+}
+
+/* phones: small enough for the button and the link to share a row */
+@media (max-width: 47.99rem) {
+  .pick__actions {
+    column-gap: 0.8rem;
+  }
+
+  .pick__actions .more--logo {
+    gap: 0.4em;
+    font-size: 0.9rem;
+  }
+
+  .pick__actions .more--logo svg {
+    width: 1.7em;
+  }
 }
 
 /* the words come up one after another while the poster travels */
