@@ -2,43 +2,53 @@
  * Wiring: state, rendering, and event handling.
  *
  * Single source of truth is `state`. Every mutation goes through a helper that persists to
- * storage and then calls render(), so the wheel, chart, history and grid can never disagree.
+ * storage and then calls render(), so the reel, progress, history and grid can never disagree.
  */
 
 import { loadMovies, allGenres, allDecades } from './data.js';
 import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
-import { createWheel, sampleCandidates } from './wheel.js';
+import { createReel, prefersReducedMotion, sampleCandidates } from './reel.js';
 import { createChart } from './chart.js';
+import { createScene } from './scene.js';
+import { starRow } from './stars.js';
 
 const $ = (id) => document.getElementById(id);
 
 const dom = {
-  wheelSvg: document.querySelector('.wheel'),
-  wheelWrap: document.querySelector('.wheel-wrap'),
+  stage: $('tonight'),
+  reel: $('reel'),
   spin: $('spin'),
-  wheelStatus: $('wheel-status'),
-  resultPanel: $('result-panel'),
+  status: $('status'),
+  pick: $('pick'),
+  resultName: $('result-name'),
+  resultFrame: $('result-frame'),
   resultPoster: $('result-poster'),
   resultPosterFallback: $('result-poster-fallback'),
   resultTitle: $('result-title'),
   resultRating: $('result-rating'),
   resultYear: $('result-year'),
-  resultGenres: $('result-genres'),
-  resultDirectors: $('result-directors'),
+  resultMeta: $('result-meta'),
   resultPlot: $('result-plot'),
   resultReview: $('result-review'),
   resultWatched: $('result-watched'),
   resultLink: $('result-link'),
-  chartRoot: $('chart-root'),
-  statsNote: $('stats-note'),
+  lobbyChartRoot: $('lobby-chart'),
+  genreOpen: $('genre-open'),
   genreFilters: $('genre-filters'),
+  decadeOpen: $('decade-open'),
   decadeFilters: $('decade-filters'),
   clearFilters: $('clear-filters'),
+  tabGrid: $('tab-grid'),
   history: $('history'),
   historyEmpty: $('history-empty'),
   grid: $('grid'),
+  gridNote: $('grid-note'),
+  showAll: $('show-all'),
+  barWatched: $('bar-watched'),
+  barTotal: $('bar-total'),
   storageWarning: $('storage-warning'),
+  scene: $('scene'),
 };
 
 const state = {
@@ -48,10 +58,27 @@ const state = {
   pick: null,
   spinning: false,
   candidates: [],
+  /** The films on the reel haven't been spun yet and are still a fair sample of the pool. */
+  fresh: false,
+  showAll: false,
 };
 
-const chart = createChart(dom.chartRoot);
-const wheel = createWheel(dom.wheelSvg);
+/** The list, in groups by PJ's rating. The first group with films in it always shows. */
+const TIERS = [
+  { stars: 5, from: 5, size: 'l' },
+  { stars: 4.5, from: 4.5, size: 'm' },
+  { stars: 4, from: 0, size: 's', more: 'and below' },
+];
+
+/** Groups below it stay behind "Show all" once this many films are showing. */
+const GRID_FIRST = 30;
+
+/** How long the reel rests on the winner before its poster is taken out. */
+const LANDED_MS = 450;
+
+const chart = createChart(dom.lobbyChartRoot);
+const scene = createScene(dom.scene, dom.stage);
+const reel = createReel(dom.reel, { onCentre: scene.glow });
 const dateFmt = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -60,6 +87,7 @@ const dateFmt = new Intl.DateTimeFormat(undefined, {
 
 /** Grid nodes are built once and mutated, rather than re-created on every render. */
 const gridNodes = new Map();
+const gridTiers = [];
 
 /* ---------- mutations ---------- */
 
@@ -72,10 +100,20 @@ function setWatched(id, watched) {
     state.watched.delete(id);
     unmarkWatched(id);
   }
+  // The reel hasn't been spun yet, so it can still swap in films that may be picked.
+  if (state.fresh && (!watched || state.candidates.some((m) => m.id === id))) refreshCandidates();
   render();
 }
 
 /* ---------- rendering ---------- */
+
+/** A drawn tick: the site's typeface has no ✓. */
+function tick() {
+  const i = document.createElement('i');
+  i.className = 'tick';
+  i.setAttribute('aria-hidden', 'true');
+  return i;
+}
 
 /** PJ's review, one paragraph per item. One with spoilers stays shut until it is opened. */
 function renderReview(movie) {
@@ -84,7 +122,11 @@ function renderReview(movie) {
   dom.resultReview.dataset.film = movie.id;
   dom.resultReview.hidden = movie.review.length === 0;
 
-  const heading = document.createElement(movie.spoilers ? 'summary' : 'h4');
+  // A one-liner is set large, like the quote on a poster.
+  const { length } = movie.review.join(' ');
+  dom.resultReview.dataset.size = length < 70 ? 'l' : length < 200 ? 'm' : 's';
+
+  const heading = document.createElement(movie.spoilers ? 'summary' : 'h3');
   heading.className = 'review__heading';
   heading.textContent = movie.spoilers ? "PJ's review (contains spoilers)" : "PJ's review";
 
@@ -102,41 +144,38 @@ function renderReview(movie) {
 
 function renderResult() {
   const movie = state.pick;
-  if (!movie) {
-    dom.resultPanel.hidden = true;
-    return;
-  }
-  dom.resultPanel.hidden = false;
+  dom.stage.dataset.stage = state.spinning ? 'spinning' : movie ? 'landed' : 'idle';
+  dom.pick.hidden = !movie;
+  if (!movie) return;
 
-  dom.resultPoster.hidden = false;
-  dom.resultPosterFallback.hidden = true;
-  dom.resultPoster.src = movie.poster || movie.thumb || '';
-  dom.resultPoster.alt = `Poster for ${movie.title}`;
+  if (dom.pick.dataset.film !== movie.id) {
+    dom.pick.dataset.film = movie.id;
+    dom.resultPoster.hidden = false;
+    dom.resultPosterFallback.hidden = true;
+    dom.resultPoster.src = movie.poster || movie.thumb || '';
+    dom.resultPoster.alt = `Poster for ${movie.title}`;
+  }
 
   dom.resultTitle.textContent = movie.title;
-  dom.resultRating.textContent = `★ ${movie.rating} / 5`;
-  dom.resultRating.setAttribute('aria-label', `PJ rated it ${movie.rating} out of 5`);
+  const { length } = movie.title;
+  dom.resultName.dataset.size = length <= 12 ? 'l' : length <= 24 ? 'm' : 's';
   dom.resultYear.textContent = movie.year ?? '';
-
-  dom.resultGenres.replaceChildren(
-    ...movie.genres.map((g) => {
-      const li = document.createElement('li');
-      li.className = 'chip-static';
-      li.textContent = g;
-      return li;
-    })
-  );
-
-  dom.resultDirectors.textContent = movie.directors.length
-    ? `Directed by ${movie.directors.join(', ')}`
-    : '';
-  dom.resultPlot.textContent = movie.plot;
+  dom.resultRating.replaceChildren(starRow(movie.rating));
+  dom.resultRating.setAttribute('aria-label', `PJ rated it ${movie.rating} out of 5`);
   renderReview(movie);
+  dom.resultPlot.textContent = movie.plot;
+  dom.resultMeta.textContent = [
+    movie.directors.length ? `Directed by ${movie.directors.join(', ')}.` : '',
+    movie.genres.length ? `${movie.genres.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   dom.resultLink.href = movie.url;
 
   const isWatched = state.watched.has(movie.id);
   dom.resultWatched.setAttribute('aria-pressed', String(isWatched));
-  dom.resultWatched.textContent = isWatched ? '✓ Watched' : 'Mark as watched';
+  dom.resultWatched.textContent = isWatched ? 'Watched' : 'Mark as watched';
+  if (isWatched) dom.resultWatched.prepend(tick());
 }
 
 function renderStats() {
@@ -146,9 +185,16 @@ function renderStats() {
 
   chart.update({ watched: watchedInScope, total: inScope.length, scoped });
 
-  dom.statsNote.textContent = scoped
-    ? `Scoped to ${inScope.length} of ${state.movies.length} films by your filters.`
-    : `Across all ${state.movies.length} films.`;
+  // The bar always counts the whole list, whatever the filters say.
+  const watched = state.movies.filter((m) => state.watched.has(m.id)).length;
+  dom.barWatched.textContent = watched;
+  dom.barTotal.textContent = state.movies.length;
+  // Kept so that index.html can show it on the next load, before the film list has arrived.
+  try {
+    localStorage.setItem('nextwatch.watchedCount', String(watched));
+  } catch {
+    // Storage is blocked: the next load starts from 0.
+  }
 }
 
 function renderSpinAvailability() {
@@ -157,17 +203,21 @@ function renderSpinAvailability() {
   const scoped = isActive(state.filters);
 
   dom.spin.disabled = state.spinning || pool.length === 0;
+  dom.spin.textContent = state.pick ? 'Spin again' : 'Spin';
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.clearFilters]) {
+    button.disabled = state.spinning;
+  }
 
   if (state.spinning) return;
 
   if (inScope.length === 0) {
-    dom.wheelStatus.textContent = 'No films match these filters. Loosen them to spin.';
+    dom.status.textContent = 'No films match these filters. Loosen them to spin.';
   } else if (pool.length === 0) {
-    dom.wheelStatus.textContent = scoped
+    dom.status.textContent = scoped
       ? "You've watched everything matching these filters."
       : "You've watched all 250. Nothing left to spin for.";
   } else if (!state.pick) {
-    dom.wheelStatus.textContent = `${pool.length} film${
+    dom.status.textContent = `${pool.length} film${
       pool.length === 1 ? '' : 's'
     } left to pick from.`;
   }
@@ -184,33 +234,31 @@ function renderHistory() {
   dom.history.replaceChildren(
     ...rows.map(({ movie, ts }) => {
       const li = document.createElement('li');
-      li.className = 'history__row';
-
       const img = document.createElement('img');
-      img.className = 'history__thumb';
       img.src = movie.thumb;
       img.alt = '';
       img.loading = 'lazy';
-      img.width = 40;
-      img.height = 60;
+      img.width = 44;
+      img.height = 66;
       img.addEventListener('error', () => {
         img.style.visibility = 'hidden';
       });
 
       const meta = document.createElement('div');
+      meta.className = 'cuts__text';
       const title = document.createElement('div');
-      title.className = 'history__title';
+      title.className = 'cuts__title';
       title.textContent = `${movie.title} (${movie.year})`;
       const date = document.createElement('div');
-      date.className = 'history__date';
+      date.className = 'cuts__date';
       date.textContent = `Marked ${dateFmt.format(new Date(ts))}`;
       meta.append(title, date);
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'unwatch-btn';
+      btn.className = 'chip';
       btn.textContent = 'Unwatch';
-      btn.setAttribute('aria-label', `Mark ${movie.title} as not watched`);
+      btn.setAttribute('aria-label', `Unwatch ${movie.title}`);
       btn.addEventListener('click', () => setWatched(movie.id, false));
 
       li.append(img, meta, btn);
@@ -219,46 +267,72 @@ function renderHistory() {
   );
 }
 
-function buildGrid() {
-  const items = state.movies.map((movie) => {
-    const li = document.createElement('li');
+function buildFilm(movie) {
+  const li = document.createElement('li');
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'grid__btn';
-    btn.setAttribute('aria-pressed', 'false');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'film';
+  btn.setAttribute('aria-pressed', 'false');
 
-    const wrap = document.createElement('div');
-    wrap.className = 'grid__poster-wrap';
-    const img = document.createElement('img');
-    img.className = 'grid__poster';
-    img.src = movie.thumb;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.addEventListener('error', () => {
-      img.style.visibility = 'hidden';
-    });
-    const badge = document.createElement('span');
-    badge.className = 'grid__badge';
-    badge.textContent = '✓';
-    badge.setAttribute('aria-hidden', 'true');
-    wrap.append(img, badge);
-
-    const label = document.createElement('span');
-    label.className = 'grid__label';
-    label.textContent = `${movie.title} (${movie.year})`;
-
-    btn.append(wrap, label);
-    btn.addEventListener('click', () =>
-      setWatched(movie.id, !state.watched.has(movie.id))
-    );
-
-    li.append(btn);
-    gridNodes.set(movie.id, { li, btn });
-    return li;
+  const wrap = document.createElement('span');
+  wrap.className = 'film__poster';
+  const img = document.createElement('img');
+  // Before src: a lazy image that is told so afterwards may already be on its way.
+  img.loading = 'lazy';
+  img.src = movie.thumb;
+  img.alt = '';
+  img.addEventListener('error', () => {
+    img.style.visibility = 'hidden';
   });
+  const seen = document.createElement('span');
+  seen.className = 'film__seen';
+  seen.append(tick());
+  wrap.append(img, seen);
 
-  dom.grid.replaceChildren(...items);
+  const title = document.createElement('span');
+  title.className = 'film__title';
+  title.textContent = movie.title;
+  const year = document.createElement('span');
+  year.className = 'film__year';
+  year.textContent = movie.year ?? '';
+
+  // The space keeps title and year two words in the button's text.
+  btn.append(wrap, title, ' ', year);
+  btn.addEventListener('click', () => setWatched(movie.id, !state.watched.has(movie.id)));
+
+  li.append(btn);
+  gridNodes.set(movie.id, { li, btn });
+  return li;
+}
+
+function buildGrid() {
+  const tierOf = (movie) => TIERS.find((tier) => movie.rating >= tier.from);
+
+  for (const tier of TIERS) {
+    const movies = state.movies.filter((movie) => tierOf(movie) === tier);
+
+    const heading = document.createElement('h3');
+    heading.className = 'tier__head';
+    const label = document.createElement('span');
+    label.className = 'sr-only';
+    label.textContent = `${tier.stars} stars `;
+    const count = document.createElement('span');
+    count.className = 'tier__count';
+    heading.append(starRow(tier.stars), label, tier.more ?? '', ' ', count);
+
+    const posters = document.createElement('ul');
+    posters.className = 'posters';
+    posters.dataset.size = tier.size;
+    posters.append(...movies.map(buildFilm));
+
+    const section = document.createElement('section');
+    section.className = 'tier';
+    section.append(heading, posters);
+    gridTiers.push({ section, count, movies });
+  }
+
+  dom.grid.replaceChildren(...gridTiers.map((tier) => tier.section));
 }
 
 function renderGrid() {
@@ -266,23 +340,55 @@ function renderGrid() {
   const scoped = isActive(state.filters);
 
   for (const movie of state.movies) {
-    const node = gridNodes.get(movie.id);
-    if (!node) continue;
+    const { li, btn } = gridNodes.get(movie.id);
     const isWatched = state.watched.has(movie.id);
-    node.btn.setAttribute('aria-pressed', String(isWatched));
-    node.btn.setAttribute(
+    btn.setAttribute('aria-pressed', String(isWatched));
+    btn.setAttribute(
       'aria-label',
-      `${movie.title}, ${movie.year}. ${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`
+      `${movie.title} ${movie.year}. PJ rated it ${movie.rating} out of 5. ` +
+        `${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`
     );
-    node.li.classList.toggle('grid__item--filtered', scoped && !inScope.has(movie.id));
+    li.hidden = !inScope.has(movie.id);
   }
+
+  let shown = 0;
+  for (const { section, count, movies } of gridTiers) {
+    const size = movies.filter((movie) => inScope.has(movie.id)).length;
+    section.hidden = size === 0 || (!state.showAll && shown >= GRID_FIRST);
+    count.textContent = `${size} film${size === 1 ? '' : 's'}`;
+    if (!section.hidden) shown += size;
+  }
+
+  dom.showAll.hidden = shown === inScope.size;
+  dom.showAll.textContent = `Show all ${inScope.size}`;
+  dom.tabGrid.textContent = scoped ? `Matching ${inScope.size}` : `All ${inScope.size}`;
+  dom.gridNote.textContent =
+    inScope.size === 0
+      ? 'No films match your filters.'
+      : 'Tap a film you’ve already seen and the reel will skip it.';
+}
+
+/** What a filter button says: its chosen values, or that anything goes. */
+function describe(set, anything) {
+  const values = [...set];
+  if (values.length === 0) return anything;
+  const more = values.length > 2 ? ` +${values.length - 2}` : '';
+  return values.slice(0, 2).join(', ') + more;
 }
 
 function renderFilterChips() {
   dom.clearFilters.hidden = !isActive(state.filters);
+  const { genres, decades } = state.filters;
+  dom.genreOpen.firstElementChild.textContent = describe(genres, 'Any genre');
+  dom.decadeOpen.firstElementChild.textContent = describe(decades, 'Any year');
+  dom.genreOpen.classList.toggle('is-set', genres.size > 0);
+  dom.decadeOpen.classList.toggle('is-set', decades.size > 0);
   for (const btn of document.querySelectorAll('[data-filter-kind]')) {
     const set = state.filters[btn.dataset.filterKind];
     btn.setAttribute('aria-pressed', String(set.has(btn.dataset.filterValue)));
+  }
+  for (const btn of document.querySelectorAll('[data-clear]')) {
+    btn.disabled = state.filters[btn.dataset.clear].size === 0;
   }
 }
 
@@ -295,63 +401,124 @@ function render() {
   renderFilterChips();
 }
 
-/* ---------- wheel ---------- */
+/* ---------- reel ---------- */
+
+/** A random number per film, deciding which are on the reel. Drawn afresh for each new spin. */
+const luck = new Map();
 
 function refreshCandidates() {
   const pool = spinnablePool(state.movies, state.filters, state.watched);
-  state.candidates = sampleCandidates(pool);
-  wheel.render(state.candidates);
+  state.candidates = sampleCandidates(pool, luck);
+  state.fresh = true;
+  scene.clear();
+  reel.render(state.candidates);
 }
 
 async function onSpin() {
   if (state.spinning) return;
 
-  // Re-sample now rather than after the previous result, so the pointer always keeps
-  // pointing at the film the last spin actually landed on.
-  refreshCandidates();
+  // Re-sample now rather than after the previous result, so the result stays put until it is
+  // done with. The first spin keeps the films already showing.
+  if (!state.fresh) {
+    luck.clear();
+    refreshCandidates();
+  }
+  state.pick = null;
   if (state.candidates.length === 0) {
     render();
     return;
   }
 
   state.spinning = true;
-  state.pick = null;
-  dom.spin.disabled = true;
-  dom.wheelStatus.textContent = 'Spinning…';
-  dom.resultPanel.hidden = true;
+  state.fresh = false;
+  dom.status.textContent = 'Spinning…';
+  scene.dim(true);
+  render();
+  if (dom.stage.getBoundingClientRect().top < -40) dom.stage.scrollIntoView();
 
   try {
-    const winner = await wheel.spin(state.candidates);
+    const winner = await reel.spin(scene.prepare);
+    if (!prefersReducedMotion()) await new Promise((done) => setTimeout(done, LANDED_MS));
+    scene.show(winner);
+    dom.status.textContent = `Landed on ${winner.title}.`;
     state.pick = winner;
-    dom.wheelStatus.textContent = winner ? `Landed on ${winner.title}.` : '';
   } finally {
     state.spinning = false;
+    scene.dim(false);
     render();
   }
+  if (state.pick) revealPick();
+}
+
+/** Carries the winning poster from the reel to its place beside the title. */
+function revealPick() {
+  if (!prefersReducedMotion()) {
+    const from = reel.middleRect();
+    const to = dom.resultFrame.getBoundingClientRect();
+    const x = from.left - to.left;
+    const y = from.top - to.top;
+    dom.resultFrame.animate(
+      [
+        { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width})` },
+        { transform: 'none' },
+      ],
+      { duration: 900, easing: 'cubic-bezier(0.6, 0, 0.1, 1)' }
+    );
+  }
+  reel.part();
+
+  // Focus was on the spin button. Moving it means a keyboard carries on from the film.
+  if (document.activeElement === document.body || document.activeElement === dom.spin) {
+    dom.resultName.focus({ preventScroll: true });
+  }
+}
+
+/** Filters changed: the last pick is over, and the reel shows only what it can now land on. */
+function onFiltersChanged() {
+  state.pick = null;
+  if (!state.spinning) refreshCandidates();
+  render();
 }
 
 /* ---------- filters UI ---------- */
 
-function buildFilterChips(container, kind, values) {
+/** @param {(movie: object) => string[]} valuesOf the values a film counts towards */
+function buildFilterChips(container, kind, values, valuesOf) {
   container.replaceChildren(
     ...values.map((value) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chip';
-      btn.textContent = value;
+      const count = document.createElement('span');
+      count.textContent = state.movies.filter((m) => valuesOf(m).includes(value)).length;
+      btn.append(value, ' ', count);
       btn.setAttribute('aria-pressed', 'false');
       btn.dataset.filterKind = kind;
       btn.dataset.filterValue = value;
       btn.addEventListener('click', () => {
         toggle(state.filters[kind], value);
-        state.pick = null;
-        render();
+        onFiltersChanged();
       });
       li.append(btn);
       return li;
     })
   );
+}
+
+/** Opens a filter panel over its button. On phones the panel is a sheet, and styles.css places it. */
+function setupPanels() {
+  for (const button of [dom.genreOpen, dom.decadeOpen]) {
+    const panel = button.popoverTargetElement;
+    if (!panel) continue; // No popovers in this browser: the panels just show in the page.
+    panel.addEventListener('toggle', (e) => {
+      if (e.newState !== 'open') return;
+      const from = button.getBoundingClientRect();
+      const space = document.documentElement.clientWidth - panel.offsetWidth - 16;
+      const above = from.top - panel.offsetHeight - 12;
+      panel.style.setProperty('--x', `${Math.max(16, Math.min(from.left, space)) + window.scrollX}px`);
+      panel.style.setProperty('--y', `${(above > 8 ? above : from.bottom + 12) + window.scrollY}px`);
+    });
+  }
 }
 
 function setupTabs() {
@@ -380,27 +547,45 @@ function setupTabs() {
 
 async function init() {
   dom.spin.disabled = true;
-  dom.wheelStatus.textContent = 'Loading the top 250…';
+  dom.status.textContent = 'Loading the top 250…';
 
   try {
     state.movies = await loadMovies();
   } catch (err) {
-    dom.wheelStatus.textContent = `Could not load the film list. ${err.message}`;
+    dom.status.textContent = `Could not load the film list. ${err.message}`;
     return;
   }
 
   state.watched = loadWatched();
   dom.storageWarning.hidden = isPersistent();
 
-  buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies));
-  buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies));
+  buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies), (m) => m.genres);
+  buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies), (m) => [m.decade]);
   buildGrid();
   setupTabs();
+  setupPanels();
 
   dom.spin.addEventListener('click', onSpin);
   dom.clearFilters.addEventListener('click', () => {
     state.filters = createFilters();
-    render();
+    onFiltersChanged();
+  });
+  for (const btn of document.querySelectorAll('[data-clear]')) {
+    btn.addEventListener('click', () => {
+      state.filters[btn.dataset.clear].clear();
+      onFiltersChanged();
+      // This button is disabled now, so keep focus in the panel.
+      btn.parentElement.querySelector('.panel__done').focus();
+    });
+  }
+  dom.showAll.addEventListener('click', () => {
+    const next = gridTiers.find(
+      ({ section, movies }) => section.hidden && movies.some((m) => !gridNodes.get(m.id).li.hidden)
+    );
+    state.showAll = true;
+    renderGrid();
+    // The button is gone now, so hand focus to the first film it brought in.
+    next?.section.querySelector('li:not([hidden]) button').focus({ preventScroll: true });
   });
   dom.resultWatched.addEventListener('click', () => {
     if (!state.pick) return;

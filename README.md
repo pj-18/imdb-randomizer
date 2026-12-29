@@ -1,6 +1,6 @@
 # PJ's Letterboxd Top 250 Randomizer
 
-Spin a wheel to pick a film from the 250 I rate highest on
+Spin a reel of posters to pick a film from the 250 I rate highest on
 [Letterboxd](https://letterboxd.com/pj_18/). Mark it watched and it never comes round again. Works on phones and laptops, and runs entirely in the browser — no server, no build step,
 no API key.
 
@@ -23,17 +23,38 @@ Jekyll.
 | File | Role |
 | --- | --- |
 | `index.html` | Markup and layout |
-| `styles.css` | Responsive styling, light and dark themes |
+| `styles.css` | Responsive styling |
 | `js/app.js` | State, rendering, event wiring (entry point) |
-| `js/wheel.js` | SVG wheel geometry and spin animation |
-| `js/chart.js` | Watched/unwatched donut |
+| `js/reel.js` | The poster reel: its 3D layout, drift and spin |
+| `js/scene.js` | What is behind the page: a poster's colours, then the pick's still |
+| `js/chart.js` | Progress count and ruler |
+| `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
 | `js/filters.js` | Genre and decade filtering |
 | `movies.json` | The top 250 dataset (committed) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
+| `fonts/` | Archivo, self-hosted (SIL Open Font License) |
 
 Everything is native ES modules — there is nothing to install, bundle, or compile.
+
+### The look
+
+Posters come first, and the page takes its light from whatever film is on. It belongs to the same
+family as [urstrulypj](https://github.com/pj-18/urstrulypj): the logo, dark ground, amber, stars and
+typeface are that site's. The heavy, narrow titles are its own, and come from the same Archivo file.
+It is dark only, like the main site.
+
+### The background
+
+While the reel is up, the page is washed in the colours of the poster in the middle. Letterboxd's
+images can be drawn but not read by a script, so no colour is worked out: `js/scene.js` shrinks the
+poster to a few pixels and stretches it over the page.
+
+Once the reel stops, the picked film's wide still takes over. On a tall screen it is a band across the
+top. The few films without a still keep the poster's colours, and so does everyone with the browser's
+data saver on. The dark behind the words is enough for a pure white still; check that again if you
+change `.scene__shade` or the width of the words.
 
 ### Watched state
 
@@ -45,17 +66,23 @@ progress. Clearing browser data removes the key and resets the counts to zero.
 If a browser blocks site storage entirely (Safari private mode, cookies disabled), the page falls
 back to in-memory state and shows a notice — it still works, it just won't persist.
 
-### The wheel
+### The reel
 
-250 segments would be unreadable slivers, so each spin samples 12 films from the *unwatched*
-pool onto readable wedges. Because the sample is redrawn every spin, every unwatched film stays
-reachable, and a watched one can never be drawn.
+Each spin samples up to 20 films from the *unwatched* pool and loops them, each film once, so a short
+list leaves space at the sides. Because the sample is redrawn every spin, every unwatched film stays reachable, and a
+watched one can never be drawn.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off
-a rendered angle — so the pointer and the result card can't disagree. Labels are trimmed by
-measured width, not character count, so no title runs under the hub.
+wherever the reel stops, so the reel and the result can't disagree. Its poster is then carried from
+the reel to its place beside the title.
 
-`prefers-reduced-motion: reduce` skips the spin animation and reveals the result immediately.
+The reel drifts by a poster every few seconds, and holds still while the pointer is on it, the tab is
+hidden or it is off screen. `prefers-reduced-motion: reduce` turns off the drift and the spin, and
+goes straight to the result.
+
+### The list
+
+Grouped by rating, with bigger posters for better ratings. The groups are `TIERS` in `js/app.js`.
 
 ## Refreshing the data
 
@@ -75,7 +102,7 @@ changed. It needs no secrets.
 1. **Ratings and reviews**: the full Letterboxd diary that the
    [urstrulypj](https://github.com/pj-18/urstrulypj) repo keeps on its `data` branch. That repo
    refreshes it daily at 23:00 UTC, an hour before this one reads it.
-2. **Genres, directors, cast, plot and IMDb id**: each film's public Letterboxd page, as the diary
+2. **Genres, directors, cast, plot, still and IMDb id**: each film's public Letterboxd page, as the diary
    doesn't have them. Only films new to the list are looked up.
 
 ### How the 250 are chosen
@@ -93,5 +120,5 @@ visitors if Letterboxd is down or changes its pages.
 
 - Film details are read from Letterboxd's HTML. If its layout changes, the script fails and the site
   keeps the last good list.
-- Poster images are hotlinked from Letterboxd's CDN (`a.ltrbxd.com`). Every image has a fallback,
+- Posters and stills are hotlinked from Letterboxd's CDN (`a.ltrbxd.com`). Every image has a fallback,
   so a poster that fails to load degrades to a title card rather than leaving a hole.

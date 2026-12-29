@@ -3,8 +3,8 @@
  * Regenerates movies.json — the 250 films PJ rates highest on Letterboxd.
  *
  * The ratings come from the full film diary that the urstrulypj repo keeps on its `data` branch
- * and refreshes daily. The diary has no genres, directors, plot or IMDb id, so those are read from
- * each film's public Letterboxd page. Details already in movies.json are reused: a daily run only
+ * and refreshes daily. The diary has no genres, directors, plot, still or IMDb id, so those are read
+ * from each film's public Letterboxd page. Details already in movies.json are reused: a daily run only
  * looks up films that are new to the list.
  *
  * Usage: node scripts/fetch-top250.mjs [--source <url>] [--out <path>] [--refresh]
@@ -165,6 +165,12 @@ async function lookUp(slug) {
     directors: names(info.director),
     actors: names(info.actor).slice(0, 3),
     plot: decodeEntities(info.description).trim(),
+    // The wide frame behind the film's own page. Empty, not missing, when there is none: missing
+    // means it was never looked up.
+    // Older uploads have no 1920px version, only the 1200px one.
+    still: decodeEntities(
+      (html?.match(/data-backdrop2x="([^"]+)"/) ?? html?.match(/data-backdrop="([^"]+)"/))?.[1]
+    ),
   };
 }
 
@@ -173,8 +179,9 @@ async function detailsFor(films, saved) {
   const details = new Map();
   for (const m of saved) {
     if (!m.slug || !/^tt\d+$/.test(m.id) || !m.genres?.length) continue;
-    const { id, genres, directors, actors, plot } = m;
-    details.set(m.slug, { id, genres, directors, actors, plot });
+    if (m.still === undefined) continue;
+    const { id, genres, directors, actors, plot, still } = m;
+    details.set(m.slug, { id, genres, directors, actors, plot, still });
   }
 
   const todo = films.filter((film) => !details.has(film.slug));
@@ -228,6 +235,7 @@ function warnAboutGaps(movies) {
     genres: (m) => !m.genres.length,
     directors: (m) => !m.directors.length,
     plot: (m) => !m.plot,
+    still: (m) => !m.still,
   };
   for (const [what, isMissing] of Object.entries(gaps)) {
     const titles = movies.filter(isMissing).map((m) => m.title);

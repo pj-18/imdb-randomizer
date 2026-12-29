@@ -27,7 +27,7 @@ export function applyFilters(movies, filters) {
   });
 }
 
-/** The pool the wheel actually draws from: in-filter and not yet watched. */
+/** The pool the reel actually draws from: in-filter and not yet watched. */
 export function spinnablePool(movies, filters, watched) {
   return applyFilters(movies, filters).filter((m) => !watched.has(m.id));
 }

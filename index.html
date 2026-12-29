@@ -2,147 +2,276 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PJ's Letterboxd Top 250 Randomizer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>nextwatch · PJ's Letterboxd Top 250 Randomizer</title>
     <meta
       name="description"
-      content="Spin a wheel to pick a film from PJ's 250 highest-rated films on Letterboxd, track what you've watched, and see your progress."
+      content="Spin a reel of posters to pick a film from PJ's 250 highest-rated films on Letterboxd, track what you've watched, and see your progress."
     />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="theme-color" content="#0d0c0a" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🎬</text></svg>"
+      rel="preload"
+      href="fonts/archivo-latin-wdth-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
+    <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="site-header">
-      <h1 class="site-title">PJ's Top 250 Randomizer</h1>
-      <p class="tagline">
-        The 250 films I rate highest on
-        <a href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener">Letterboxd</a>. Spin
-        for something to watch. Mark it watched and it never comes round again.
+    <a class="skip" href="#tonight">Skip to content</a>
+    <div class="scene" id="scene" aria-hidden="true">
+      <div class="scene__glow"></div>
+      <div class="scene__stills"></div>
+      <div class="scene__shade"></div>
+    </div>
+
+    <header class="bar">
+      <a class="bar__home" href="./" aria-label="nextwatch, home">
+        <!-- The PJ mark: the same drawing as Logo.astro in the urstrulypj repo. -->
+        <svg class="logo" viewBox="0 0 8.7 5.35" aria-hidden="true" focusable="false">
+          <g id="pj-mark" fill="none" stroke-linecap="round">
+            <path stroke="#ffb627" d="M3.5 2.5a1 1 0 0 0 0 2H7a1.2 1.2 0 0 0 1.2-1.2V.5" />
+            <path
+              stroke="#f3ead8"
+              stroke-linecap="butt"
+              d="M.5 4.85V1.7A1.2 1.2 0 0 1 1.7.5h3.5a1 1 0 0 1 0 2H3.5"
+            />
+            <circle cx=".5" cy="4.85" r=".5" fill="#f3ead8" />
+          </g>
+        </svg>
+        <span>nextwatch</span>
+      </a>
+      <p class="bar__count" aria-hidden="true">
+        <span id="bar-watched">0</span> <i>/ <span id="bar-total">250</span> watched</i>
       </p>
-      <p class="storage-warning" id="storage-warning" hidden>
-        This browser is blocking site storage, so your watched list will reset when you leave.
-      </p>
+      <!-- Not a module, so it runs before the header is painted: the film list, and with it the
+           real count, arrives later. -->
+      <script>
+        try {
+          const count = localStorage.getItem('nextwatch.watchedCount');
+          if (count) document.getElementById('bar-watched').textContent = count;
+        } catch {}
+      </script>
+      <a class="bar__end" href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener">
+        <!-- Letterboxd's three dots, in its own colours; white where they overlap -->
+        <svg viewBox="0 7.55 24 8.9" aria-hidden="true" focusable="false">
+          <g id="letterboxd-mark">
+            <circle cx="4.45" cy="12" r="4.447" fill="#ff8000" />
+            <circle cx="12" cy="12" r="4.447" fill="#00e054" />
+            <circle cx="19.55" cy="12" r="4.447" fill="#40bcf4" />
+            <path
+              fill="#fff"
+              d="M8.225 9.648a4.447 4.447 0 0 1 0 4.704 4.447 4.447 0 0 1 0-4.704zM15.775 9.648a4.447 4.447 0 0 1 0 4.704 4.447 4.447 0 0 1 0-4.704z"
+            />
+          </g>
+        </svg>
+        <span>Letterboxd</span>
+      </a>
     </header>
 
-    <main class="layout">
-      <section class="panel panel--wheel" aria-labelledby="wheel-heading">
-        <h2 class="panel__title" id="wheel-heading">The wheel</h2>
-        <div class="wheel-wrap">
-          <svg class="wheel" viewBox="0 0 400 400" aria-hidden="true"></svg>
-          <button class="spin-btn" type="button" id="spin">
-            <span class="spin-btn__label">Spin</span>
-          </button>
-        </div>
-        <p class="wheel-status" id="wheel-status" role="status" aria-live="polite"></p>
-      </section>
-
-      <section class="panel panel--result" aria-labelledby="result-heading" id="result-panel" hidden>
-        <h2 class="panel__title" id="result-heading">Your pick</h2>
-        <article class="result">
-          <div class="result__poster-wrap">
-            <img class="result__poster" id="result-poster" alt="" width="200" height="296" />
-            <span class="result__poster-fallback" id="result-poster-fallback" hidden></span>
-          </div>
-          <div class="result__body">
-            <h3 class="result__title" id="result-title"></h3>
-            <p class="result__meta">
-              <span class="rating" id="result-rating"></span>
-              <span class="result__year" id="result-year"></span>
+    <main>
+      <section class="stage" id="tonight" data-stage="idle" aria-labelledby="page-title">
+        <div class="lobby">
+          <div class="lobby__words">
+            <h1 class="title" id="page-title">Pick tonight’s film</h1>
+            <p class="line">
+              The 250 films I rate highest on Letterboxd. Mark one watched and it never comes round
+              again.
             </p>
-            <ul class="chips chips--static" id="result-genres"></ul>
-            <p class="result__directors" id="result-directors"></p>
-            <p class="result__plot" id="result-plot"></p>
+            <p class="storage-warning" id="storage-warning" hidden>
+              This browser is blocking site storage, so your watched list will reset when you leave.
+            </p>
+          </div>
+          <div class="reel" id="reel" aria-hidden="true"></div>
+        </div>
+
+        <article class="pick" id="pick" aria-labelledby="result-title" hidden>
+          <div class="pick__poster" id="result-frame">
+            <img id="result-poster" alt="" width="460" height="690" />
+            <span class="pick__blank" id="result-poster-fallback" hidden></span>
+          </div>
+          <div class="pick__body">
+            <h2 class="pick__name" id="result-name" tabindex="-1">
+              <span id="result-title"></span> <span class="pick__year" id="result-year"></span>
+            </h2>
+            <p class="pick__stars" id="result-rating" role="img"></p>
             <div class="review" id="result-review" hidden></div>
-            <div class="result__actions">
-              <button class="toggle-btn" type="button" id="result-watched" aria-pressed="false">
+            <div class="about">
+              <h3 class="about__heading">About the film</h3>
+              <p class="about__plot" id="result-plot"></p>
+              <p class="about__meta" id="result-meta"></p>
+            </div>
+            <div class="pick__actions">
+              <button class="chip" type="button" id="result-watched" aria-pressed="false">
                 Mark as watched
               </button>
-              <a class="film-link" id="result-link" href="#" target="_blank" rel="noopener">
-                View on Letterboxd
+              <a class="more more--logo" id="result-link" href="#" target="_blank" rel="noopener">
+                <svg viewBox="0 7.55 24 8.9" aria-hidden="true" focusable="false">
+                  <use href="#letterboxd-mark" />
+                </svg>
+                <span>View on Letterboxd</span>
               </a>
             </div>
           </div>
         </article>
-      </section>
 
-      <div class="layout__side">
-        <section class="panel panel--stats" aria-labelledby="stats-heading">
-        <h2 class="panel__title" id="stats-heading">Progress</h2>
-        <div class="chart-root" id="chart-root"></div>
-        <p class="stats-note" id="stats-note"></p>
-      </section>
-
-      <section class="panel panel--filters" aria-labelledby="filters-heading">
-        <div class="panel__header">
-          <h2 class="panel__title" id="filters-heading">Filters</h2>
-          <button class="link-btn" type="button" id="clear-filters" hidden>Clear all</button>
-        </div>
-        <fieldset class="filter-group">
-          <legend class="filter-group__legend">Genre</legend>
-          <ul class="chips" id="genre-filters"></ul>
-        </fieldset>
-        <fieldset class="filter-group">
-          <legend class="filter-group__legend">Decade</legend>
-          <ul class="chips" id="decade-filters"></ul>
-        </fieldset>
-        </section>
-      </div>
-
-
-      <section class="panel panel--browse" aria-labelledby="browse-heading">
-        <h2 class="panel__title" id="browse-heading">Browse</h2>
-        <div class="tabs" role="tablist" aria-label="Browse films">
-          <button
-            class="tab"
-            type="button"
-            role="tab"
-            id="tab-history"
-            aria-controls="tabpanel-history"
-            aria-selected="true"
-          >
-            Watched history
+        <div class="controls">
+          <div class="controls__filters" role="group" aria-label="Filters">
+            <button class="chip chip--open" type="button" id="genre-open" popovertarget="genre-panel">
+              <span class="chip__text">Any genre</span>
+            </button>
+            <div class="panel" id="genre-panel" popover role="dialog" aria-label="Genre">
+              <ul class="options" id="genre-filters"></ul>
+              <div class="panel__foot">
+                <button class="panel__clear" type="button" data-clear="genres" aria-label="Clear genres">
+                  Clear
+                </button>
+                <button
+                  class="panel__done"
+                  type="button"
+                  popovertarget="genre-panel"
+                  popovertargetaction="hide"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+            <button class="chip chip--open" type="button" id="decade-open" popovertarget="decade-panel">
+              <span class="chip__text">Any year</span>
+            </button>
+            <div class="panel" id="decade-panel" popover role="dialog" aria-label="Decade">
+              <ul class="options" id="decade-filters"></ul>
+              <div class="panel__foot">
+                <button class="panel__clear" type="button" data-clear="decades" aria-label="Clear years">
+                  Clear
+                </button>
+                <button
+                  class="panel__done"
+                  type="button"
+                  popovertarget="decade-panel"
+                  popovertargetaction="hide"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+          <button class="spin" type="button" id="spin">Spin</button>
+          <button class="more controls__clear" type="button" id="clear-filters" hidden>
+            Clear filters
           </button>
+          <p class="controls__status" id="status" role="status" aria-live="polite"></p>
+          <div class="progress progress--lobby" id="lobby-chart"></div>
+        </div>
+      </section>
+
+      <section class="list" aria-labelledby="browse-heading">
+        <div class="list__head">
+          <h2 class="title title--sub" id="browse-heading">The list</h2>
+        </div>
+        <p class="note" id="grid-note"></p>
+        <div class="tabs" role="tablist" aria-label="Browse films">
           <button
             class="tab"
             type="button"
             role="tab"
             id="tab-grid"
             aria-controls="tabpanel-grid"
-            aria-selected="false"
-            tabindex="-1"
+            aria-selected="true"
           >
             All 250
           </button>
+          <button
+            class="tab"
+            type="button"
+            role="tab"
+            id="tab-history"
+            aria-controls="tabpanel-history"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Watched
+          </button>
         </div>
-        <div class="tabpanel" role="tabpanel" id="tabpanel-history" aria-labelledby="tab-history">
-          <ul class="history" id="history"></ul>
-          <p class="empty-note" id="history-empty">
-            Nothing watched yet. Spin the wheel to get started.
-          </p>
+        <div role="tabpanel" id="tabpanel-grid" aria-labelledby="tab-grid">
+          <div id="grid"></div>
+          <button class="chip list__more" type="button" id="show-all" hidden></button>
         </div>
-        <div
-          class="tabpanel"
-          role="tabpanel"
-          id="tabpanel-grid"
-          aria-labelledby="tab-grid"
-          hidden
-        >
-          <ul class="grid" id="grid"></ul>
+        <div role="tabpanel" id="tabpanel-history" aria-labelledby="tab-history" hidden>
+          <ul class="cuts" id="history"></ul>
+          <p class="note" id="history-empty">Nothing watched yet. Give the reel a spin.</p>
         </div>
       </section>
     </main>
 
-    <footer class="site-footer">
-      <p>
-        Ratings, reviews and film details from Letterboxd, checked once a day. Your watched list
-        lives only in this browser — clearing site data resets it to zero.
-      </p>
+    <footer class="end">
+      <div class="end__top">
+        <p>
+          <a class="end__home" href="https://urstrulypj.in/">
+            <svg class="logo" viewBox="0 0 8.7 5.35" aria-hidden="true" focusable="false">
+              <use href="#pj-mark" />
+            </svg>
+            <span>urstrulypj.in</span>
+          </a>
+        </p>
+        <ul class="end__links">
+          <li>
+            <a href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener">
+              <svg viewBox="0 7.55 24 8.9" aria-hidden="true" focusable="false">
+                <use href="#letterboxd-mark" />
+              </svg>
+              <span>Letterboxd</span>
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/pj-18" target="_blank" rel="noopener">
+              <svg class="github" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path
+                  fill="currentColor"
+                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+                />
+              </svg>
+              <span>GitHub</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+      <dl class="end__credits">
+        <div>
+          <dt>Ratings and reviews</dt>
+          <dd>
+            <a href="https://letterboxd.com/pj_18/" target="_blank" rel="noopener"
+              >@pj_18 on Letterboxd</a
+            >
+          </dd>
+        </div>
+        <div>
+          <dt>Film details and posters</dt>
+          <dd>Letterboxd, checked once a day</dd>
+        </div>
+        <div>
+          <dt>Your watched list</dt>
+          <dd>Lives only in this browser. Clearing site data resets it to zero.</dd>
+        </div>
+        <div>
+          <dt>Source code</dt>
+          <dd>
+            <a href="https://github.com/pj-18/nextwatch" target="_blank" rel="noopener"
+              >github.com/pj-18/nextwatch</a
+            >
+          </dd>
+        </div>
+      </dl>
+      <div class="end__base">
+        <p>A side reel of Praveen Kumar’s site</p>
+        <a href="#tonight">Back to the reel</a>
+      </div>
     </footer>
 
+    <div class="grain" aria-hidden="true"></div>
     <script type="module" src="js/app.js"></script>
   </body>
 </html>
