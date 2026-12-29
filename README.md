@@ -68,8 +68,8 @@ back to in-memory state and shows a notice — it still works, it just won't per
 
 ### The reel
 
-Each spin samples 20 films from the *unwatched* pool and loops them (a short list is repeated to fill
-the row). Because the sample is redrawn every spin, every unwatched film stays reachable, and a
+Each spin samples up to 20 films from the *unwatched* pool and loops them, each film once, so a short
+list leaves space at the sides. Because the sample is redrawn every spin, every unwatched film stays reachable, and a
 watched one can never be drawn.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off

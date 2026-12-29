@@ -2,8 +2,8 @@
  * The poster reel: a curved row of posters that whips past and stops on one.
  *
  * 250 posters would be a lot of pictures for one spin, so each spin samples a handful of candidates
- * from the unwatched pool and loops them. Every unwatched film stays reachable because the sample is
- * redrawn each spin.
+ * from the unwatched pool and loops them, each film once. Every unwatched film stays reachable because
+ * the sample is redrawn each spin.
  *
  * The winner is chosen *first* and the animation is then aimed at it, rather than reading a result
  * off wherever the reel happens to stop. That makes the outcome correct by construction.
@@ -11,9 +11,6 @@
 
 /** Films on the reel at a time. */
 export const REEL_COUNT = 20;
-
-/** Fewer posters than this would leave gaps at the sides, so a short list is repeated. One film stands alone. */
-const RING_MIN = 14;
 
 const SPIN_MS = 4400;
 /** Cards that pass by in a spin, at the least. */
@@ -111,9 +108,11 @@ export function createReel(root, { onCentre }) {
   function layout() {
     const size = cards.length;
     const leave = root.clientWidth / 2 + width;
+    // At rest, as many cards to the right of the middle as to the left, or one more.
+    const before = Math.floor((size - 1) / 2);
+    const start = -before - 0.5;
     cards.forEach((card, i) => {
-      let offset = mod(i - position, size);
-      if (offset > size / 2) offset -= size;
+      const offset = mod(i - position - start, size) + start;
       const away = Math.abs(offset);
       const side = Math.sign(offset);
       const near = Math.min(away, 1);
@@ -123,8 +122,8 @@ export function createReel(root, { onCentre }) {
       const z = -width * (near * 0.5 + rest * 0.1);
       const { style } = card.node;
       style.transform = `translate3d(${x.toFixed(2)}px, 0, ${z.toFixed(2)}px) rotateY(${(-side * near * 44).toFixed(2)}deg)`;
-      // A card swaps ends at the far side of the ring, so it fades before it gets there.
-      const seen = size === 1 ? 1 : Math.max(0, Math.min(1, size / 2 - away));
+      // A card swaps ends half a place beyond the last one, so it fades out on the way there.
+      const seen = Math.max(0, Math.min(1, 2 * Math.min(offset - start, start + size - offset)));
       style.opacity = parted && away < 0.5 ? 0 : seen.toFixed(3);
       card.img.style.opacity = (1 - Math.min(0.75, near * 0.3 + rest * 0.11)).toFixed(3);
 
@@ -226,9 +225,7 @@ export function createReel(root, { onCentre }) {
     idle = films.length > 0;
     root.classList.toggle('is-empty', !idle);
 
-    let copies = 0;
-    if (idle) copies = films.length === 1 ? 1 : Math.ceil(RING_MIN / films.length);
-    cards = Array.from({ length: copies }, () => films.map(createCard)).flat();
+    cards = films.map(createCard);
     root.replaceChildren(...cards.map((card) => card.node));
     if (!idle) return;
 
