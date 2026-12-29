@@ -152,6 +152,90 @@ button {
 
 /* ---------- light and grain ---------- */
 
+/* The screen behind the page: a still from a film on the wheel. js/scene.js puts them in. */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scene__stills {
+  position: absolute;
+  inset: 0;
+  filter: saturate(0.85) contrast(1.05) brightness(0.85);
+  transition: opacity 1.1s ease;
+}
+
+.scene.is-dim .scene__stills {
+  opacity: 0.4;
+}
+
+/* down at the list, the posters are the show */
+.scene.is-away .scene__stills {
+  opacity: 0.14;
+}
+
+.scene__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation:
+    scene-in 2s ease both,
+    scene-drift 14s linear both;
+}
+
+/* every other one drifts back out, so the cuts don't all pull the same way */
+.scene__still--back {
+  animation-direction: normal, reverse;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes scene-drift {
+  from {
+    transform: scale(1.02);
+  }
+
+  to {
+    transform: scale(1.1) translateX(-1%);
+  }
+}
+
+/* Dark enough under the words for any still, even a white one; clearest round the wheel. */
+.scene__shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgb(13 12 10 / 0.6), transparent 22%),
+    linear-gradient(0deg, rgb(13 12 10 / 0.94), rgb(13 12 10 / 0.5) 18%, transparent 45%),
+    linear-gradient(rgb(13 12 10 / 0.74), rgb(13 12 10 / 0.74));
+}
+
+@media (min-width: 60rem) {
+  .scene__shade {
+    background:
+      linear-gradient(rgb(13 12 10 / 0.6), transparent 22%),
+      linear-gradient(0deg, rgb(13 12 10 / 0.94), rgb(13 12 10 / 0.5) 18%, transparent 45%),
+      linear-gradient(90deg, rgb(13 12 10 / 0.88), rgb(13 12 10 / 0.76) 48%, rgb(13 12 10 / 0.3) 72%);
+  }
+}
+
+.scene-credit {
+  min-height: 1.5em;
+  margin-top: 0.2rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
 /* house lights down: a warm lamp by the wheel, the seats' red below */
 .ambient {
   position: fixed;

@@ -10,6 +10,7 @@ import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
 import { createWheel, sampleCandidates } from './wheel.js';
 import { createChart } from './chart.js';
+import { createScene } from './scene.js';
 import { starRow } from './stars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,9 @@ const dom = {
   barWatched: $('bar-watched'),
   barTotal: $('bar-total'),
   storageWarning: $('storage-warning'),
+  scene: $('scene'),
+  sceneCredit: $('scene-credit'),
+  tonight: $('tonight'),
 };
 
 const state = {
@@ -62,6 +66,7 @@ const GRID_FIRST = 48;
 
 const chart = createChart(dom.chartRoot);
 const wheel = createWheel(dom.wheelSvg);
+const scene = createScene(dom.scene, dom.sceneCredit, [dom.tonight, dom.resultPanel]);
 const dateFmt = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -339,6 +344,7 @@ function refreshCandidates() {
   const pool = spinnablePool(state.movies, state.filters, state.watched);
   state.candidates = sampleCandidates(pool);
   wheel.render(state.candidates);
+  scene.play(state.candidates);
 }
 
 async function onSpin() {
@@ -357,13 +363,16 @@ async function onSpin() {
   dom.spin.disabled = true;
   dom.wheelStatus.textContent = 'Spinning…';
   dom.resultPanel.hidden = true;
+  scene.dim(true);
 
   try {
     const winner = await wheel.spin(state.candidates);
     state.pick = winner;
+    if (winner) scene.hold(winner);
     dom.wheelStatus.textContent = winner ? `Landed on ${winner.title}.` : '';
   } finally {
     state.spinning = false;
+    scene.dim(false);
     render();
   }
   if (state.pick) revealPick();

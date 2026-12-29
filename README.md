@@ -26,6 +26,7 @@ Jekyll.
 | `styles.css` | Responsive styling, in the look of [urstrulypj.in](https://urstrulypj.in)'s home page |
 | `js/app.js` | State, rendering, event wiring (entry point) |
 | `js/wheel.js` | SVG wheel geometry and spin animation |
+| `js/scene.js` | Film stills behind the page |
 | `js/chart.js` | Progress numbers and ruler |
 | `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
@@ -43,6 +44,13 @@ It is styled to match the home page of [urstrulypj](https://github.com/pj-18/urs
 the WebGL: the same colours, typeface, logo and small pieces, copied from that repo's
 `src/styles/global.css` and `take.css`. The wheel's colours are those of `NextwatchPoster.astro`
 there. If the main site's look changes, change it here too. It is dark only, like the main site.
+
+### The background
+
+Behind the page are wide stills from the 12 films on the wheel, changing every ten seconds. When the
+wheel stops, the still is the picked film's. It dims while the wheel turns and further down the page.
+With `prefers-reduced-motion: reduce` it doesn't drift or change by itself, and with the browser's
+data saver on it isn't loaded at all.
 
 ### Watched state
 
@@ -85,7 +93,7 @@ changed. It needs no secrets.
 1. **Ratings and reviews**: the full Letterboxd diary that the
    [urstrulypj](https://github.com/pj-18/urstrulypj) repo keeps on its `data` branch. That repo
    refreshes it daily at 23:00 UTC, an hour before this one reads it.
-2. **Genres, directors, cast, plot and IMDb id**: each film's public Letterboxd page, as the diary
+2. **Genres, directors, cast, plot, still and IMDb id**: each film's public Letterboxd page, as the diary
    doesn't have them. Only films new to the list are looked up.
 
 ### How the 250 are chosen
@@ -103,5 +111,5 @@ visitors if Letterboxd is down or changes its pages.
 
 - Film details are read from Letterboxd's HTML. If its layout changes, the script fails and the site
   keeps the last good list.
-- Poster images are hotlinked from Letterboxd's CDN (`a.ltrbxd.com`). Every image has a fallback,
+- Posters and stills are hotlinked from Letterboxd's CDN (`a.ltrbxd.com`). Every image has a fallback,
   so a poster that fails to load degrades to a title card rather than leaving a hole.

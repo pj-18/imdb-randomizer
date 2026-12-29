@@ -22,6 +22,10 @@
   </head>
   <body>
     <a class="skip" href="#tonight">Skip to content</a>
+    <div class="scene" id="scene" aria-hidden="true">
+      <div class="scene__stills"></div>
+      <div class="scene__shade"></div>
+    </div>
     <div class="ambient" aria-hidden="true"></div>
 
     <header class="bar">
@@ -69,6 +73,7 @@
             <button class="spin-btn" type="button" id="spin">Spin</button>
           </div>
           <p class="wheel-status" id="wheel-status" role="status" aria-live="polite"></p>
+          <p class="scene-credit" id="scene-credit" aria-hidden="true"></p>
         </div>
 
         <div class="tonight__filters" id="filters" role="group" aria-labelledby="filters-heading">
