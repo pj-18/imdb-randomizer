@@ -87,9 +87,10 @@ if a save fails later on, for example because storage is full.
 
 ### The reel
 
-Each spin samples up to 20 films from the *unwatched* pool and loops them, each film once, so a short
-list leaves space at the sides. Because the sample is redrawn every spin, every unwatched film stays reachable, and a
-watched one can never be drawn.
+The reel loops every film in the *unwatched* pool, in a shuffled order, so turning it by hand goes
+through all of them. Only the 20 cards nearest the middle are in the page. A spin can land on any film
+on the reel; on a long list the winner is moved to where the reel will stop, out of view, so that the
+spin stays the same length.
 
 The winner is chosen first and the animation is then aimed at it, rather than reading a result off
 wherever the reel stops, so the reel and the result can't disagree. Its poster is then carried from
