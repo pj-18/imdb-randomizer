@@ -1174,10 +1174,15 @@ summary.review__heading {
   display: none;
 }
 
-.about__meta {
+.pick__meta {
   margin-top: 0.5rem;
   color: var(--soft);
   font-size: 0.9375rem;
+}
+
+/* in a row they read as sentences; phones give each its own line and drop the stops */
+.pick__meta span::after {
+  content: '.';
 }
 
 .pick__actions {
@@ -1227,7 +1232,12 @@ summary.review__heading {
   --i: 3;
 }
 
+/* the director and genres come up with the plot they follow */
 .pick__body > :nth-child(5) {
+  --i: 3;
+}
+
+.pick__body > :nth-child(6) {
   --i: 4;
 }
 
@@ -1239,9 +1249,9 @@ summary.review__heading {
 }
 
 @media (max-width: 47.99rem) {
-  /* the still, then the poster beside the title, then the words */
+  /* the still, then the poster beside the title, director and genres, then the words */
   .pick {
-    grid-template: auto auto / min(33vw, 22svh) minmax(0, 1fr);
+    grid-template: auto 1fr / min(33vw, 22svh) minmax(0, 1fr);
     align-content: start;
     gap: 0 1.1rem;
     padding-top: 13svh;
@@ -1272,9 +1282,36 @@ summary.review__heading {
   }
 
   .pick__stars {
+    font-size: 1.35rem;
+  }
+
+  .pick__meta {
     grid-area: 2 / 2;
     align-self: start;
-    font-size: 1.35rem;
+    line-height: 1.4;
+    /* small text where the still has yet to fade out: a halo keeps it readable on a bright one */
+    text-shadow:
+      0 0 2px var(--ink),
+      0 0 4px var(--ink),
+      0 0 12px var(--ink),
+      0 0 20px var(--ink);
+  }
+
+  /* with the title, which it sits under */
+  .pick__body > .pick__meta {
+    --i: 0;
+  }
+
+  .pick__meta span:not([hidden]) {
+    display: block;
+  }
+
+  .pick__meta span + span {
+    margin-top: 0.25rem;
+  }
+
+  .pick__meta span::after {
+    content: none;
   }
 }
 

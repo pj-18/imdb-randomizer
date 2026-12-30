@@ -43,3 +43,39 @@ for (const [width, height] of SIZES) {
     expect(overflow, 'sideways overflow in px').toBeLessThanOrEqual(0);
   });
 }
+
+// The director and genres sit under the title on a phone, and follow the plot on a wider screen. Run on the
+// film with the most of both to fit.
+const credits = (movie) => `${movie.directors.join(', ')}${movie.genres.join(', ')}`.length;
+const fullest = movies.reduce((a, b) => (credits(b) > credits(a) ? b : a));
+
+for (const [width, height, phone] of [
+  [320, 568, true],
+  [390, 844, true],
+  [667, 375, true],
+  [1440, 900, false],
+]) {
+  test(`the director and genres are in place at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, { saved: allWatchedExcept(fullest) });
+    await spinAndLand(page);
+
+    await expect(page.locator('#result-directors')).toHaveText(
+      `Directed by ${fullest.directors.join(', ')}`
+    );
+    await expect(page.locator('#result-genres')).toHaveText(fullest.genres.join(', '));
+
+    const box = (selector) => page.locator(selector).boundingBox();
+    const [name, meta, poster, stars, plot] = await Promise.all(
+      ['#result-name', '.pick__meta', '#result-frame', '.pick__rating', '#result-plot'].map(box)
+    );
+
+    if (!phone) {
+      expect(meta.y, 'below the plot').toBeGreaterThanOrEqual(plot.y + plot.height);
+      return;
+    }
+    expect(meta.y, 'below the title').toBeGreaterThanOrEqual(name.y + name.height);
+    expect(meta.x, 'beside the poster').toBeGreaterThanOrEqual(poster.x + poster.width);
+    expect(stars.y, 'clear of the stars').toBeGreaterThanOrEqual(meta.y + meta.height);
+  });
+}
