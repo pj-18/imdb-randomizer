@@ -1235,10 +1235,6 @@ summary.review__heading {
   border-top: 0;
 }
 
-.review[hidden] + .about .about__heading {
-  display: none;
-}
-
 .pick__meta {
   margin-top: 0.5rem;
   color: var(--soft);
