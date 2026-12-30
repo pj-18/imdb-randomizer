@@ -10,6 +10,9 @@ import {
   spinAndLand,
   saved,
   watchedCount,
+  inWatched,
+  watchedShown,
+  allWatchedExcept,
 } from './site.js';
 
 const [first, second] = movies;
@@ -26,9 +29,9 @@ test('a mark survives a reload, and can be taken back', async ({ page }) => {
   await ready(page);
   await expect(watchedCount(page)).toHaveText('1');
   await page.locator('#tab-history').click();
-  await expect(page.locator('#history li')).toHaveCount(1);
+  await expect(watchedShown(page)).toHaveCount(1);
 
-  await page.locator('#history button').click();
+  await watchedShown(page).locator('button').click();
   await expect(page.locator('#history-empty')).toBeVisible();
   await expect(watchedCount(page)).toHaveText('0');
   expect(await saved(page)).toEqual({});
@@ -58,9 +61,49 @@ for (const [name, time] of Object.entries({
     await expect(watchedCount(page)).toHaveText('2');
     await expect(inList(page, first)).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#tab-history').click();
-    await expect(page.locator('.cuts__date')).toHaveText(['Marked Nov 14, 2023', 'Date unknown']);
+    await expect(watchedShown(page)).toHaveCount(2);
   });
 }
+
+test('the Watched tab shows only the watched films, grouped like the full list', async ({ page }) => {
+  const last = movies.at(-1);
+  await open(page, { saved: { [first.id]: 1.7e12, [last.id]: 1.7e12 } });
+  await page.locator('#tab-history').click();
+
+  await expect(page.locator('#tab-history')).toHaveText('Watched 2');
+  await expect(watchedShown(page)).toHaveCount(2);
+  await expect(page.locator('#history .tier:not([hidden])')).toHaveCount(2);
+  await expect(page.locator('#history .tier:not([hidden]) .tier__count')).toHaveText(['1 film', '1 film']);
+  await expect(inWatched(page, first)).toBeVisible();
+  // Nothing to tell apart here, so no poster is greyed out or ticked.
+  await expect(inWatched(page, first)).not.toHaveAttribute('aria-pressed');
+  await expect(page.locator('#grid-note')).toContainText('unwatch');
+
+  await page.locator('#tab-grid').click();
+  await expect(page.locator('#grid-note')).toContainText('already seen');
+});
+
+test('the filters narrow the Watched tab too', async ({ page }) => {
+  const other = movies.find((m) => m.language && m.language !== first.language && m.language !== 'No spoken language');
+  await open(page, { saved: { [first.id]: 1.7e12 } });
+  await page.locator('#tab-history').click();
+
+  await press(page.locator(`#language-filters [data-filter-value=${JSON.stringify(other.language)}]`));
+  await expect(watchedShown(page)).toHaveCount(0);
+  await expect(page.locator('#tab-history')).toHaveText('Watched 0');
+  await expect(page.locator('#history-empty')).toHaveText('Nothing you’ve watched matches these filters.');
+  await expect(page.locator('#grid-note')).toBeEmpty();
+});
+
+test('a long watched list is opened the rest of the way with "Show all"', async ({ page }) => {
+  await open(page, { saved: allWatchedExcept() });
+  await page.locator('#tab-history').click();
+  const more = page.locator('#history-show-all');
+  await expect(more).toHaveText(`Show all ${movies.length}`);
+  await more.click();
+  await expect(more).toBeHidden();
+  await expect(page.locator('#history .tier:not([hidden]) li:not([hidden])')).toHaveCount(movies.length);
+});
 
 test('blocked storage: the page works, and says it is not saving', async ({ page }) => {
   await page.addInitScript(() => {

@@ -1,32 +1,30 @@
-import { test, expect, movies, open, inList, press, watchedCount } from './site.js';
+import { test, expect, movies, open, inList, inWatched, press, watchedCount } from './site.js';
 
-const [newest, middle, oldest, extra] = movies;
-const unwatch = (page, film) => page.locator(`#history [aria-label=${JSON.stringify(`Unwatch ${film.title}`)}]`);
+// Best rated first, the order the list shows them in.
+const [first, second, third, extra] = movies;
 
-test('Unwatch hands focus to the next row, the last row, then the tab', async ({ page }) => {
-  await open(page, { saved: { [newest.id]: 3e12, [middle.id]: 2e12, [oldest.id]: 1e12 } });
+test('unwatching hands focus to the next film, the last film, then the tab', async ({ page }) => {
+  await open(page, { saved: { [first.id]: 1e12, [second.id]: 2e12, [third.id]: 3e12 } });
   await page.locator('#tab-history').click();
 
-  await unwatch(page, middle).focus();
+  await inWatched(page, second).focus();
   await page.keyboard.press('Enter');
-  await expect(unwatch(page, oldest)).toBeFocused();
+  await expect(inWatched(page, third)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(unwatch(page, newest)).toBeFocused();
+  await expect(inWatched(page, first)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#tab-history')).toBeFocused();
 });
 
-test('focus stays on its row when another tab changes the list', async ({ page, context }) => {
-  await open(page, { saved: { [newest.id]: 3e12, [middle.id]: 2e12 } });
+test('focus stays on its film when another tab changes the list', async ({ page, context }) => {
+  await open(page, { saved: { [first.id]: 3e12, [second.id]: 2e12 } });
   await page.locator('#tab-history').click();
-  await unwatch(page, middle).focus();
+  await inWatched(page, second).focus();
 
   const other = await open(await context.newPage());
   await press(inList(other, extra));
   await expect(watchedCount(page)).toHaveText('3');
-  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe(
-    `Unwatch ${middle.title}`
-  );
+  await expect(inWatched(page, second)).toBeFocused();
 });
 
 test('Clear filters hands focus to the first filter', async ({ page }) => {

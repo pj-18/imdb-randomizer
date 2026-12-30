@@ -13,6 +13,7 @@ import {
   spinAndLand,
   saved,
   watchedCount,
+  watchedShown,
 } from './site.js';
 
 const [first, second] = movies;
@@ -28,7 +29,7 @@ test('a mark in one tab shows in the other', async ({ context }) => {
   await press(inList(b, first));
   await expect(watchedCount(a)).toHaveText('1');
   await expect(inList(a, first)).toHaveAttribute('aria-pressed', 'true');
-  await expect(a.locator('#history li')).toHaveCount(1);
+  await expect(watchedShown(a)).toHaveCount(1);
 
   await press(inList(a, second));
   await expect(watchedCount(b)).toHaveText('2');

@@ -111,6 +111,8 @@ goes straight to the result.
 ### The list
 
 Grouped by rating, with bigger posters for better ratings. The groups are `TIERS` in `js/app.js`.
+The **Watched** tab is the same view with only the films marked watched; tapping one takes the mark off.
+The filters apply to both tabs.
 
 ## Tests
 

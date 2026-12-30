@@ -56,6 +56,7 @@ const dom = {
   tabHistory: $('tab-history'),
   history: $('history'),
   historyEmpty: $('history-empty'),
+  historyShowAll: $('history-show-all'),
   grid: $('grid'),
   gridNote: $('grid-note'),
   showAll: $('show-all'),
@@ -75,7 +76,6 @@ const state = {
   candidates: [],
   /** The films on the reel are the pool as it now stands, and nothing has been picked from them. */
   fresh: false,
-  showAll: false,
 };
 
 /** The list, in groups by PJ's rating. The first group with films in it always shows. */
@@ -110,15 +110,14 @@ const reel = createReel(dom.reel, {
   onOpen: openFilm,
   onTurn: (film) => (dom.status.textContent = `${film.title} (${film.year})`),
 });
-const dateFmt = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
-
-/** Grid nodes are built once and mutated, rather than re-created on every render. */
-const gridNodes = new Map();
-const gridTiers = [];
+/**
+ * The list is shown twice, the same way: every film under one tab, the watched ones under the other.
+ * Its nodes are built once and mutated, rather than re-created on every render. `expanded` is whether
+ * "Show all" has been pressed.
+ */
+const listView = (root, more) => ({ root, more, nodes: new Map(), tiers: [], expanded: false });
+const allView = listView(dom.grid, dom.showAll);
+const watchedView = listView(dom.history, dom.historyShowAll);
 
 /* ---------- mutations ---------- */
 
@@ -287,68 +286,12 @@ function renderSpinAvailability() {
   }
 }
 
-function renderHistory() {
-  const rows = [...state.watched.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, ts]) => ({ movie: state.movies.find((m) => m.id === id), ts }))
-    .filter((row) => row.movie);
-
-  dom.historyEmpty.hidden = rows.length > 0;
-
-  const buttons = () => [...dom.history.querySelectorAll('button')];
-  const focusedAt = buttons().indexOf(document.activeElement);
-  const focusedFilm = document.activeElement?.dataset.film;
-
-  dom.history.replaceChildren(
-    ...rows.map(({ movie, ts }) => {
-      const li = document.createElement('li');
-      const img = document.createElement('img');
-      img.src = movie.thumb;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.width = 44;
-      img.height = 66;
-      img.addEventListener('error', () => {
-        img.style.visibility = 'hidden';
-      });
-
-      const meta = document.createElement('div');
-      meta.className = 'cuts__text';
-      const title = document.createElement('div');
-      title.className = 'cuts__title';
-      title.textContent = `${movie.title} (${movie.year})`;
-      const date = document.createElement('div');
-      date.className = 'cuts__date';
-      date.textContent = ts ? `Marked ${dateFmt.format(new Date(ts))}` : 'Date unknown';
-      meta.append(title, date);
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip';
-      btn.textContent = 'Unwatch';
-      btn.dataset.film = movie.id;
-      btn.setAttribute('aria-label', `Unwatch ${movie.title}`);
-      btn.addEventListener('click', () => setWatched(movie.id, false));
-
-      li.append(img, meta, btn);
-      return li;
-    })
-  );
-
-  // The focused button was just replaced. If its film has left the list, the next row takes over.
-  if (focusedAt < 0) return;
-  const now = buttons();
-  const next = now.find((b) => b.dataset.film === focusedFilm) ?? now[focusedAt] ?? now.at(-1);
-  (next ?? dom.tabHistory).focus({ preventScroll: true });
-}
-
-function buildFilm(movie) {
+function buildFilm(view, movie) {
   const li = document.createElement('li');
 
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'film';
-  btn.setAttribute('aria-pressed', 'false');
 
   const wrap = document.createElement('span');
   wrap.className = 'film__poster';
@@ -377,11 +320,11 @@ function buildFilm(movie) {
   btn.addEventListener('click', () => setWatched(movie.id, !state.watched.has(movie.id)));
 
   li.append(btn);
-  gridNodes.set(movie.id, { li, btn });
+  view.nodes.set(movie.id, { li, btn });
   return li;
 }
 
-function buildGrid() {
+function buildList(view) {
   const tierOf = (movie) => TIERS.find((tier) => movie.rating >= tier.from);
 
   for (const tier of TIERS) {
@@ -399,48 +342,88 @@ function buildGrid() {
     const posters = document.createElement('ul');
     posters.className = 'posters';
     posters.dataset.size = tier.size;
-    posters.append(...movies.map(buildFilm));
+    posters.append(...movies.map((movie) => buildFilm(view, movie)));
 
     const section = document.createElement('section');
     section.className = 'tier';
     section.append(heading, posters);
-    gridTiers.push({ section, count, movies });
+    view.tiers.push({ section, count, movies });
   }
 
-  dom.grid.replaceChildren(...gridTiers.map((tier) => tier.section));
+  view.root.replaceChildren(...view.tiers.map((tier) => tier.section));
 }
 
-function renderGrid() {
-  const inScope = new Set(applyFilters(state.movies, state.filters).map((m) => m.id));
-  const scoped = isActive(state.filters);
-
-  for (const movie of state.movies) {
-    const { li, btn } = gridNodes.get(movie.id);
-    const isWatched = state.watched.has(movie.id);
-    btn.setAttribute('aria-pressed', String(isWatched));
-    btn.setAttribute(
-      'aria-label',
-      `${movie.title} ${movie.year}. PJ rated it ${movie.rating} out of 5. ` +
-        `${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`
-    );
-    li.hidden = !inScope.has(movie.id);
-  }
+/** Shows these films, by their ids, in one of the two views. */
+function showInView(view, ids) {
+  for (const [id, { li }] of view.nodes) li.hidden = !ids.has(id);
 
   let shown = 0;
-  for (const { section, count, movies } of gridTiers) {
-    const size = movies.filter((movie) => inScope.has(movie.id)).length;
-    section.hidden = size === 0 || (!state.showAll && shown >= GRID_FIRST);
+  for (const { section, count, movies } of view.tiers) {
+    const size = movies.filter((movie) => ids.has(movie.id)).length;
+    section.hidden = size === 0 || (!view.expanded && shown >= GRID_FIRST);
     count.textContent = `${size} film${size === 1 ? '' : 's'}`;
     if (!section.hidden) shown += size;
   }
 
-  dom.showAll.hidden = shown === inScope.size;
-  dom.showAll.textContent = `Show all ${inScope.size}`;
+  view.more.hidden = shown === ids.size;
+  view.more.textContent = `Show all ${ids.size}`;
+}
+
+function renderList() {
+  const inScope = new Set(applyFilters(state.movies, state.filters).map((m) => m.id));
+  const watched = new Set([...inScope].filter((id) => state.watched.has(id)));
+  const scoped = isActive(state.filters);
+
+  for (const movie of state.movies) {
+    const isWatched = state.watched.has(movie.id);
+    const about = `${movie.title} ${movie.year}. PJ rated it ${movie.rating} out of 5.`;
+    const { btn } = allView.nodes.get(movie.id);
+    btn.setAttribute('aria-pressed', String(isWatched));
+    btn.setAttribute('aria-label', `${about} ${isWatched ? 'Watched' : 'Not watched'}. Tap to toggle.`);
+    // Not a toggle here: everything in this view is watched, so none of it is greyed and ticked.
+    watchedView.nodes.get(movie.id).btn.setAttribute('aria-label', `${about} Tap to unwatch.`);
+  }
+
+  // Taking a film out of the watched view can hide the button that has focus.
+  const shownButtons = () => [
+    ...dom.history.querySelectorAll('.tier:not([hidden]) li:not([hidden]) button'),
+  ];
+  const focused = dom.history.contains(document.activeElement) ? document.activeElement : null;
+  const focusedAt = shownButtons().indexOf(focused);
+
+  showInView(allView, inScope);
+  showInView(watchedView, watched);
+
+  if (focused) {
+    const now = shownButtons();
+    // The next film takes its place, or failing that the last one, or the tab.
+    if (!now.includes(focused)) {
+      (now[focusedAt] ?? now.at(-1) ?? dom.tabHistory).focus({ preventScroll: true });
+    }
+  }
+
   dom.tabGrid.textContent = scoped ? `Matching ${inScope.size}` : `All ${inScope.size}`;
-  dom.gridNote.textContent =
-    inScope.size === 0
-      ? 'No films match your filters.'
-      : 'Tap a film you’ve already seen and the reel will skip it.';
+  dom.tabHistory.textContent = `Watched ${watched.size}`;
+
+  dom.historyEmpty.hidden = watched.size > 0;
+  dom.historyEmpty.textContent = state.movies.some((m) => state.watched.has(m.id))
+    ? 'Nothing you’ve watched matches these filters.'
+    : 'Nothing watched yet. Give the reel a spin.';
+  renderListNote();
+}
+
+/** The line above the tabs says what tapping a film does in the view that is open. */
+function renderListNote() {
+  const onWatched = dom.tabHistory.getAttribute('aria-selected') === 'true';
+  const shown = [...(onWatched ? watchedView : allView).nodes.values()].some(({ li }) => !li.hidden);
+  if (onWatched) {
+    // With none to show, the panel's own message says why.
+    dom.gridNote.textContent = shown ? 'Tap a film to unwatch it, and the reel can pick it again.' : '';
+  } else {
+    dom.gridNote.textContent = shown
+      ? 'Tap a film you’ve already seen and the reel will skip it.'
+      : 'No films match your filters.';
+  }
 }
 
 /** A filter button's words: its chosen values, up to `most` of them and a count of the rest, or that
@@ -491,8 +474,7 @@ function render() {
   renderResult();
   renderStats();
   renderSpinAvailability();
-  renderHistory();
-  renderGrid();
+  renderList();
   renderFilterChips();
 }
 
@@ -676,6 +658,7 @@ function setupTabs() {
       t.tabIndex = selected ? 0 : -1;
       document.getElementById(t.getAttribute('aria-controls')).hidden = !selected;
     }
+    renderListNote();
   };
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => select(tab));
@@ -709,7 +692,8 @@ async function init() {
   buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies), (m) => [m.decade]);
   buildFilterChips(dom.languageFilters, 'languages', allLanguages(state.movies), (m) => [m.language]);
   buildFilterChips(dom.ratingFilters, 'ratings', allRatings(state.movies), (m) => [m.stars]);
-  buildGrid();
+  buildList(allView);
+  buildList(watchedView);
   setupTabs();
   setupPanels();
 
@@ -730,15 +714,17 @@ async function init() {
       btn.parentElement.querySelector('.panel__done').focus();
     });
   }
-  dom.showAll.addEventListener('click', () => {
-    const next = gridTiers.find(
-      ({ section, movies }) => section.hidden && movies.some((m) => !gridNodes.get(m.id).li.hidden)
-    );
-    state.showAll = true;
-    renderGrid();
-    // The button is gone now, so hand focus to the first film it brought in.
-    next?.section.querySelector('li:not([hidden]) button').focus({ preventScroll: true });
-  });
+  for (const view of [allView, watchedView]) {
+    view.more.addEventListener('click', () => {
+      const next = view.tiers.find(
+        ({ section, movies }) => section.hidden && movies.some((m) => !view.nodes.get(m.id).li.hidden)
+      );
+      view.expanded = true;
+      renderList();
+      // The button is gone now, so hand focus to the first film it brought in.
+      next?.section.querySelector('li:not([hidden]) button').focus({ preventScroll: true });
+    });
+  }
   dom.resultWatched.addEventListener('click', () => {
     if (!state.pick) return;
     setWatched(state.pick.id, !state.watched.has(state.pick.id));
