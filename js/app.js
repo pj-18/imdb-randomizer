@@ -24,6 +24,7 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   stage: $('tonight'),
   reel: $('reel'),
+  resultClose: $('result-close'),
   spin: $('spin'),
   status: $('status'),
   pick: $('pick'),
@@ -91,7 +92,17 @@ const NOTICE_MS = 10_000;
 
 const chart = createChart(dom.lobbyChartRoot);
 const scene = createScene(dom.scene, dom.stage);
-const reel = createReel(dom.reel, { onCentre: scene.glow });
+const reel = createReel(dom.reel, {
+  onCentre(film) {
+    scene.glow(film);
+    dom.reel.setAttribute(
+      'aria-label',
+      `Film reel: ${film.title} (${film.year}). Arrow keys turn it, Enter opens PJ's review.`
+    );
+  },
+  onOpen: openFilm,
+  onTurn: (film) => (dom.status.textContent = `${film.title} (${film.year})`),
+});
 const dateFmt = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -473,10 +484,8 @@ async function onSpin() {
     return;
   }
 
-  // A panel opened by keyboard stays open when focus leaves it, and its filters would still work.
-  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
-    button.popoverTargetElement?.hidePopover();
-  }
+  // A panel opened by keyboard stays open when focus leaves it.
+  closePanels();
 
   state.spinning = true;
   state.fresh = false;
@@ -511,6 +520,46 @@ async function onSpin() {
   }
 }
 
+/** Puts away whatever a filter panel left open: its filters would still work. */
+function closePanels() {
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
+    button.popoverTargetElement?.hidePopover();
+  }
+}
+
+/** A film clicked on the reel is shown the way a spin's winner is. */
+function openFilm(film) {
+  if (state.spinning) return;
+  closePanels();
+  state.pick = film;
+  // The reel has parted around this film, so the next spin draws afresh.
+  state.fresh = false;
+  dom.status.textContent = `Opened ${film.title}.`;
+  scene.show(film);
+  render();
+  if (dom.stage.getBoundingClientRect().top < -40) dom.stage.scrollIntoView();
+  revealPick();
+}
+
+/** From a pick back to the reel, to turn it by hand. */
+function closePick() {
+  if (!state.pick || state.spinning) return;
+  state.pick = null;
+  delete dom.resultReview.dataset.film; // A spoiler that was opened is shut again next time.
+  const pool = new Set(spinnablePool(state.movies, state.filters, state.watched));
+  // A film marked watched since it went on the reel comes off.
+  if (state.candidates.length > 0 && state.candidates.every((m) => pool.has(m))) {
+    state.fresh = true;
+    scene.clear();
+    reel.reopen();
+  } else {
+    refreshCandidates();
+  }
+  render();
+  dom.stage.scrollIntoView();
+  dom.reel.focus({ preventScroll: true });
+}
+
 /** Carries the winning poster from the reel to its place beside the title. */
 function revealPick() {
   if (!prefersReducedMotion()) {
@@ -528,8 +577,8 @@ function revealPick() {
   }
   reel.part();
 
-  // Focus was on the spin button. Moving it means a keyboard carries on from the film.
-  if (document.activeElement === document.body || document.activeElement === dom.spin) {
+  // Focus was on the spin button or the reel. Moving it means a keyboard carries on from the film.
+  if ([document.body, dom.spin, dom.reel].includes(document.activeElement)) {
     dom.resultName.focus({ preventScroll: true });
   }
 }
@@ -628,6 +677,7 @@ async function init() {
   setupPanels();
 
   dom.spin.addEventListener('click', onSpin);
+  dom.resultClose.addEventListener('click', closePick);
   dom.clearFilters.addEventListener('click', () => {
     // This button is about to go, so move focus to the first filter.
     if (document.activeElement === dom.clearFilters) dom.genreOpen.focus({ preventScroll: true });

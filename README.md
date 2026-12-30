@@ -95,7 +95,15 @@ The winner is chosen first and the animation is then aimed at it, rather than re
 wherever the reel stops, so the reel and the result can't disagree. Its poster is then carried from
 the reel to its place beside the title.
 
-The reel drifts by a poster every few seconds, and holds still while the pointer is on it, the tab is
+Clicking or tapping a poster brings it to the middle and opens it the way a spin's winner is shown,
+review and all. **Back to the reel** puts it away again.
+
+The reel can be turned by hand: drag or swipe it, scroll over a poster with a mouse wheel or trackpad,
+or focus it and use the arrow keys (Enter opens the film). An up-or-down wheel turns it only from a
+poster, and not while the page is already scrolling.
+
+The reel drifts by a poster every few seconds, and holds still while the pointer is on it, it has
+keyboard focus, the tab is
 hidden or it is off screen. `prefers-reduced-motion: reduce` turns off the drift and the spin, and
 goes straight to the result.
 
