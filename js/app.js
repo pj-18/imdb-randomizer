@@ -253,7 +253,7 @@ function renderHistory() {
       title.textContent = `${movie.title} (${movie.year})`;
       const date = document.createElement('div');
       date.className = 'cuts__date';
-      date.textContent = `Marked ${dateFmt.format(new Date(ts))}`;
+      date.textContent = ts ? `Marked ${dateFmt.format(new Date(ts))}` : 'Date unknown';
       meta.append(title, date);
 
       const btn = document.createElement('button');
