@@ -85,7 +85,11 @@ jobs:
         run: |
           echo "## 🎬 Movies Dataset Refresh" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "❌ **Refresh Did Not Finish (${{ job.status }})**" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "See the log of the step that stopped. The site keeps the last list pushed to main." >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
             echo "✅ **Dataset Updated and Pushed**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "The Letterboxd top 250 dataset has been refreshed and committed to main." >> $GITHUB_STEP_SUMMARY
