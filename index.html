@@ -150,7 +150,7 @@
         <div class="controls">
           <div class="controls__filters" role="group" aria-label="Filters">
             <button class="chip chip--open" type="button" id="genre-open" popovertarget="genre-panel">
-              <span class="chip__text">Any genre</span>
+              <span class="chip__text"><span class="chip__any">Any </span><span class="chip__kind">genre</span></span>
             </button>
             <div class="panel" id="genre-panel" popover role="dialog" aria-label="Genre">
               <ul class="options" id="genre-filters"></ul>
@@ -169,7 +169,7 @@
               </div>
             </div>
             <button class="chip chip--open" type="button" id="decade-open" popovertarget="decade-panel">
-              <span class="chip__text">Any year</span>
+              <span class="chip__text"><span class="chip__any">Any </span><span class="chip__kind">year</span></span>
             </button>
             <div class="panel" id="decade-panel" popover role="dialog" aria-label="Decade">
               <ul class="options" id="decade-filters"></ul>
@@ -190,33 +190,54 @@
           </div>
           <button class="spin" type="button" id="spin">Spin</button>
           <div class="controls__end">
-            <button
-              class="chip chip--open controls__language"
-              type="button"
-              id="language-open"
-              popovertarget="language-panel"
-            >
-              <span class="chip__text">Any language</span>
-            </button>
-            <div class="panel" id="language-panel" popover role="dialog" aria-label="Language">
-              <ul class="options" id="language-filters"></ul>
-              <div class="panel__foot">
-                <button
-                  class="panel__clear"
-                  type="button"
-                  data-clear="languages"
-                  aria-label="Clear languages"
-                >
-                  Clear
-                </button>
-                <button
-                  class="panel__done"
-                  type="button"
-                  popovertarget="language-panel"
-                  popovertargetaction="hide"
-                >
-                  Done
-                </button>
+            <div class="controls__pair" role="group" aria-label="More filters">
+              <button
+                class="chip chip--open"
+                type="button"
+                id="language-open"
+                popovertarget="language-panel"
+              >
+                <span class="chip__text"><span class="chip__any">Any </span><span class="chip__kind">language</span></span>
+              </button>
+              <div class="panel" id="language-panel" popover role="dialog" aria-label="Language">
+                <ul class="options" id="language-filters"></ul>
+                <div class="panel__foot">
+                  <button
+                    class="panel__clear"
+                    type="button"
+                    data-clear="languages"
+                    aria-label="Clear languages"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    class="panel__done"
+                    type="button"
+                    popovertarget="language-panel"
+                    popovertargetaction="hide"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+              <button class="chip chip--open" type="button" id="rating-open" popovertarget="rating-panel">
+                <span class="chip__text"><span class="chip__any">Any </span><span class="chip__kind">rating</span></span>
+              </button>
+              <div class="panel" id="rating-panel" popover role="dialog" aria-label="PJ's rating">
+                <ul class="options" id="rating-filters"></ul>
+                <div class="panel__foot">
+                  <button class="panel__clear" type="button" data-clear="ratings" aria-label="Clear ratings">
+                    Clear
+                  </button>
+                  <button
+                    class="panel__done"
+                    type="button"
+                    popovertarget="rating-panel"
+                    popovertargetaction="hide"
+                  >
+                    Done
+                  </button>
+                </div>
               </div>
             </div>
             <button class="more controls__clear" type="button" id="clear-filters" hidden>

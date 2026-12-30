@@ -759,59 +759,176 @@ body:has([data-stage='spinning']) .grain {
   border-radius: 999px;
 }
 
-/* phones: filters in a row, and the spin button under the thumb */
+.controls__pair {
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* no room for "Clear filters" beside two filters: it shares the status line's row instead */
+@media (max-width: 63.99rem) {
+  .controls__end {
+    display: contents;
+  }
+
+  .controls__filters {
+    grid-area: 1 / 1;
+  }
+
+  .spin {
+    grid-area: 1 / 2;
+    min-width: 8rem;
+  }
+
+  .controls__pair {
+    grid-area: 1 / 3;
+  }
+
+  /* adds no height: nothing moves when it shows */
+  .controls__status,
+  .controls__clear {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .controls__clear {
+    /* above the status line, whose box reaches under it */
+    position: relative;
+    justify-self: end;
+    align-self: center;
+    margin-block: -0.4rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* phones: two filters each side of the spin button, all in one row */
 @media (max-width: 47.99rem) {
   .controls {
+    --spin-width: 6rem;
     position: sticky;
     bottom: 0;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* equal sides keep the button in the middle whatever is chosen */
+    grid-template-columns: minmax(0, 1fr) var(--spin-width) minmax(0, 1fr);
+    column-gap: 0.4rem;
   }
 
   /* the words scroll under it when there are a lot of them */
   [data-stage='landed'] .controls {
-    --controls: 8.8rem;
+    --controls: 5.5rem;
     background: linear-gradient(transparent, rgb(13 12 10 / 0.96) 1.4rem);
   }
 
   [data-stage='landed'] .spin:enabled ~ .controls__status {
     position: absolute;
+    pointer-events: none;
   }
 
-  .controls__filters {
-    justify-content: flex-start;
+  .controls__filters,
+  .controls__pair {
+    gap: 0.3rem;
   }
 
-  .controls__filters:has(~ .controls__end > .controls__clear[hidden]) {
-    grid-column: 1 / -1;
-    justify-content: center;
+  .controls .chip--open {
+    position: relative;
+    flex: 1 1 auto;
+    gap: 0.4em;
+    padding: 0 0.6rem;
+    font-size: 0.875rem;
   }
 
-  /* its two buttons take their own places in the grid */
-  .controls__end {
-    display: contents;
+  /* a year or a rating is short: a long genre or language is what gets cut */
+  #decade-open,
+  #rating-open {
+    flex-shrink: 0;
   }
 
-  .controls__clear {
-    grid-area: 1 / 2;
-    justify-self: end;
-    font-size: 0.9375rem;
-  }
-
-  /* One row for both, spanning the columns so that neither widens "Clear filters" above. The
-     chip has a set width, so the spin button doesn't change size with what is chosen. */
-  .spin,
-  .controls__language {
-    grid-area: 2 / 1 / auto / -1;
+  /* how many are chosen */
+  .chip__count {
+    position: absolute;
+    top: -0.45rem;
+    right: -0.1rem;
+    min-width: 1.1rem;
+    border-radius: 999px;
+    background: var(--amber);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.1rem;
+    text-align: center;
   }
 
   .spin {
     min-width: 0;
-    margin-right: 10.5rem;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.2rem;
+    white-space: nowrap;
   }
 
-  .controls__language {
-    justify-self: end;
-    width: 9.5rem;
+  .controls:has(.controls__clear:not([hidden])) .controls__status {
+    padding-right: 6.5rem;
+    text-align: left;
+  }
+}
+
+/* too narrow for "Any", "again" and the arrows */
+@media (max-width: 41.24rem) {
+  .controls {
+    --spin-width: 4.75rem;
+  }
+
+  .spin__again {
+    display: none;
+  }
+
+  .chip__any {
+    display: none;
+  }
+
+  .chip__kind {
+    text-transform: capitalize;
+  }
+
+  .controls .chip--open {
+    padding: 0 0.35rem;
+    font-size: 0.8125rem;
+  }
+
+  .controls .chip--open::after {
+    content: none;
+  }
+}
+
+@media (max-width: 24.36rem) {
+  .controls {
+    --spin-width: 3.75rem;
+  }
+
+  .controls .chip--open {
+    padding: 0 0.25rem;
+    font-size: 0.75rem;
+  }
+
+}
+
+/* the narrowest phones */
+@media (max-width: 22.49rem) {
+  .controls {
+    --spin-width: 3.25rem;
+    column-gap: 0.25rem;
+  }
+
+  .controls__filters,
+  .controls__pair {
+    gap: 0.2rem;
+  }
+
+  .controls .chip--open {
+    padding: 0 0.2rem;
+    font-size: 0.6875rem;
+  }
+
+  .spin {
+    font-size: 1.1rem;
   }
 }
 
@@ -1351,7 +1468,7 @@ summary.review__heading {
 /* the small one under the spin button, on upright phones */
 @media (max-width: 47.99rem) and (orientation: portrait) {
   .stage {
-    --controls: 15rem;
+    --controls: 10.75rem;
   }
 
   .lobby {
@@ -1367,7 +1484,7 @@ summary.review__heading {
 
   .progress--lobby {
     display: block;
-    grid-column: 1 / -1;
+    grid-area: 3 / 1 / auto / -1;
   }
 
   /* the result needs the room */
@@ -1389,7 +1506,7 @@ summary.review__heading {
 @media (max-width: 47.99rem) and (orientation: portrait) and (min-height: 46rem) {
   .stage {
     --air: clamp(0rem, (100svh - 48rem) * 0.075, 1rem);
-    --controls: calc(18.4rem + var(--air));
+    --controls: calc(14rem + var(--air));
   }
 
   /* any height the posters can't use is shared out, not left in one hole above the filters */

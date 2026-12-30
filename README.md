@@ -44,7 +44,7 @@ which any static file server can serve. A new file the site needs has to be adde
 | `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
-| `js/filters.js` | Genre, decade and language filtering |
+| `js/filters.js` | Genre, decade, language and rating filtering |
 | `movies.json` | The top 250 dataset (on the `data` branch, not here) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
 | `scripts/build-site.mjs` | Collects the files to publish into `_site/` |

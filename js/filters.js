@@ -1,10 +1,10 @@
 /**
- * Genre / decade / language filtering. An empty set means "no restriction" rather than "match nothing",
+ * Genre / decade / language / rating filtering. An empty set means "no restriction" rather than "match nothing",
  * so the default state shows all 250.
  */
 
 export function createFilters() {
-  return { genres: new Set(), decades: new Set(), languages: new Set() };
+  return { genres: new Set(), decades: new Set(), languages: new Set(), ratings: new Set() };
 }
 
 export function isActive(filters) {
@@ -24,7 +24,8 @@ export function applyFilters(movies, filters) {
       filters.genres.size === 0 || m.genres.some((g) => filters.genres.has(g));
     const decadeOk = filters.decades.size === 0 || filters.decades.has(m.decade);
     const languageOk = filters.languages.size === 0 || filters.languages.has(m.language);
-    return genreOk && decadeOk && languageOk;
+    const ratingOk = filters.ratings.size === 0 || filters.ratings.has(m.stars);
+    return genreOk && decadeOk && languageOk && ratingOk;
   });
 }
 

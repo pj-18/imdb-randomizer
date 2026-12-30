@@ -5,7 +5,7 @@
  * storage and then calls render(), so the reel, progress, history and grid can never disagree.
  */
 
-import { loadMovies, allGenres, allDecades, allLanguages } from './data.js';
+import { loadMovies, allGenres, allDecades, allLanguages, allRatings } from './data.js';
 import {
   loadWatched,
   markWatched,
@@ -49,6 +49,8 @@ const dom = {
   decadeFilters: $('decade-filters'),
   languageOpen: $('language-open'),
   languageFilters: $('language-filters'),
+  ratingOpen: $('rating-open'),
+  ratingFilters: $('rating-filters'),
   clearFilters: $('clear-filters'),
   tabGrid: $('tab-grid'),
   tabHistory: $('tab-history'),
@@ -91,6 +93,9 @@ const LANDED_MS = 450;
 
 /** How long the notice about a failed save stays up. The warning in the lobby stays for good. */
 const NOTICE_MS = 10_000;
+
+/** The width at which styles.css lays the controls out for a phone. */
+const phone = window.matchMedia('(max-width: 47.99rem)');
 
 const chart = createChart(dom.lobbyChartRoot);
 const scene = createScene(dom.scene, dom.stage);
@@ -258,8 +263,12 @@ function renderSpinAvailability() {
   const scoped = isActive(state.filters);
 
   dom.spin.disabled = state.spinning || pool.length === 0;
-  dom.spin.textContent = state.pick ? 'Spin again' : 'Spin';
-  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.clearFilters]) {
+  // Upright phones show "Spin" alone.
+  const again = document.createElement('span');
+  again.className = 'spin__again';
+  again.textContent = ' again';
+  dom.spin.replaceChildren('Spin', ...(state.pick ? [again] : []));
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.ratingOpen, dom.clearFilters]) {
     button.disabled = state.spinning;
   }
 
@@ -434,24 +443,41 @@ function renderGrid() {
       : 'Tap a film you’ve already seen and the reel will skip it.';
 }
 
-/** What a filter button says: its chosen values, up to `most` of them, or that anything goes. */
-function describe(set, anything, most = 2) {
+/** A filter button's words: its chosen values, up to `most` of them and a count of the rest, or that
+ * anything goes. Phones hide the "Any", and for more than one choice keep the filter's name and put
+ * the number on the button's corner. */
+function labelChip(button, set, kind, most) {
+  const text = button.firstElementChild;
   const values = [...set];
-  if (values.length === 0) return anything;
-  const more = values.length > most ? ` +${values.length - most}` : '';
-  return values.slice(0, most).join(', ') + more;
+  button.classList.toggle('is-set', values.length > 0);
+  button.querySelector('.chip__count')?.remove();
+  if (values.length === 0) {
+    const any = document.createElement('span');
+    any.className = 'chip__any';
+    any.textContent = 'Any ';
+    const name = document.createElement('span');
+    name.className = 'chip__kind';
+    name.textContent = kind;
+    text.replaceChildren(any, name);
+  } else if (values.length > 1 && phone.matches) {
+    text.textContent = kind[0].toUpperCase() + kind.slice(1);
+    const count = document.createElement('span');
+    count.className = 'chip__count';
+    count.textContent = values.length;
+    button.append(count);
+  } else {
+    const more = values.length > most ? ` +${values.length - most}` : '';
+    text.textContent = values.slice(0, most).join(', ') + more;
+  }
 }
 
 function renderFilterChips() {
   dom.clearFilters.hidden = !isActive(state.filters);
-  const { genres, decades, languages } = state.filters;
-  dom.genreOpen.firstElementChild.textContent = describe(genres, 'Any genre');
-  dom.decadeOpen.firstElementChild.textContent = describe(decades, 'Any year');
-  // One name only: beside the spin button there isn't room for two on a phone.
-  dom.languageOpen.firstElementChild.textContent = describe(languages, 'Any language', 1);
-  dom.genreOpen.classList.toggle('is-set', genres.size > 0);
-  dom.decadeOpen.classList.toggle('is-set', decades.size > 0);
-  dom.languageOpen.classList.toggle('is-set', languages.size > 0);
+  const { genres, decades, languages, ratings } = state.filters;
+  labelChip(dom.genreOpen, genres, 'genre', 2);
+  labelChip(dom.decadeOpen, decades, 'year', 2);
+  labelChip(dom.languageOpen, languages, 'language', 1);
+  labelChip(dom.ratingOpen, ratings, 'rating', 2);
   for (const btn of document.querySelectorAll('[data-filter-kind]')) {
     const set = state.filters[btn.dataset.filterKind];
     btn.setAttribute('aria-pressed', String(set.has(btn.dataset.filterValue)));
@@ -532,7 +558,7 @@ async function onSpin() {
 
 /** Puts away whatever a filter panel left open: its filters would still work. */
 function closePanels() {
-  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.ratingOpen]) {
     button.popoverTargetElement?.hidePopover();
   }
 }
@@ -627,7 +653,7 @@ function buildFilterChips(container, kind, values, valuesOf) {
 
 /** Opens a filter panel over its button. On phones the panel is a sheet, and styles.css places it. */
 function setupPanels() {
-  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.ratingOpen]) {
     const panel = button.popoverTargetElement;
     if (!panel) continue; // No popovers in this browser: the panels just show in the page.
     panel.addEventListener('toggle', (e) => {
@@ -682,11 +708,13 @@ async function init() {
   buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies), (m) => m.genres);
   buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies), (m) => [m.decade]);
   buildFilterChips(dom.languageFilters, 'languages', allLanguages(state.movies), (m) => [m.language]);
+  buildFilterChips(dom.ratingFilters, 'ratings', allRatings(state.movies), (m) => [m.stars]);
   buildGrid();
   setupTabs();
   setupPanels();
 
   dom.spin.addEventListener('click', onSpin);
+  phone.addEventListener('change', renderFilterChips);
   dom.resultClose.addEventListener('click', closePick);
   dom.clearFilters.addEventListener('click', () => {
     // This button is about to go, so move focus to the first filter.
