@@ -74,6 +74,18 @@ export function loadWatched() {
   return new Map(Object.entries(readStore()).map(([id, ts]) => [id, isTime(ts) ? ts : 0]));
 }
 
+/** Calls back when another tab changes the list, or site data is cleared from one. */
+export function onChangedElsewhere(callback) {
+  window.addEventListener('storage', (e) => {
+    // No key means everything was cleared.
+    if (e.key === KEY || e.key === null) callback();
+  });
+  // A page the browser had put away, for the back button, was not told what it missed.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) callback();
+  });
+}
+
 export function markWatched(id) {
   const store = readStore();
   store[id] = Date.now();
