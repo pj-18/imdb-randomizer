@@ -50,6 +50,7 @@ const dom = {
   barWatched: $('bar-watched'),
   barTotal: $('bar-total'),
   storageWarning: $('storage-warning'),
+  notice: $('notice'),
   scene: $('scene'),
 };
 
@@ -78,6 +79,9 @@ const GRID_FIRST = 30;
 /** How long the reel rests on the winner before its poster is taken out. */
 const LANDED_MS = 450;
 
+/** How long the notice about a failed save stays up. The warning in the lobby stays for good. */
+const NOTICE_MS = 10_000;
+
 const chart = createChart(dom.lobbyChartRoot);
 const scene = createScene(dom.scene, dom.stage);
 const reel = createReel(dom.reel, { onCentre: scene.glow });
@@ -102,9 +106,17 @@ function setWatched(id, watched) {
     state.watched.delete(id);
     unmarkWatched(id);
   }
+  if (!isPersistent() && dom.storageWarning.hidden) warnNotSaving();
   // The reel hasn't been spun yet, so it can still swap in films that may be picked.
   if (state.fresh && (!watched || state.candidates.some((m) => m.id === id))) refreshCandidates();
   render();
+}
+
+/** Saving worked until now, and the lobby's warning may be off screen or hidden behind a pick. */
+function warnNotSaving() {
+  dom.storageWarning.hidden = false;
+  dom.notice.textContent = dom.storageWarning.textContent.trim();
+  setTimeout(() => dom.notice.replaceChildren(), NOTICE_MS);
 }
 
 /* ---------- rendering ---------- */
@@ -191,7 +203,9 @@ function renderStats() {
   const watched = state.movies.filter((m) => state.watched.has(m.id)).length;
   dom.barWatched.textContent = watched;
   dom.barTotal.textContent = state.movies.length;
-  // Kept so that index.html can show it on the next load, before the film list has arrived.
+  // Kept so that index.html can show it on the next load, before the film list has arrived. Only
+  // while the list itself is being saved, or the two would disagree.
+  if (!isPersistent()) return;
   try {
     localStorage.setItem('nextwatch.watchedCount', String(watched));
   } catch {

@@ -64,7 +64,8 @@ id, or `lb:<slug>` if it has none. Keying on that (not a list position) means re
 progress. Clearing browser data removes the key and resets the counts to zero.
 
 If a browser blocks site storage entirely (Safari private mode, cookies disabled), the page falls
-back to in-memory state and shows a notice — it still works, it just won't persist.
+back to in-memory state and shows a notice — it still works, it just won't persist. The same happens
+if a save fails later on, for example because storage is full.
 
 ### The reel
 
