@@ -21,14 +21,30 @@ let memoryFallback = null;
 
 function readStore() {
   if (memoryFallback) return memoryFallback;
+  let raw;
   try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    raw = window.localStorage.getItem(KEY);
   } catch {
     memoryFallback = {};
     return memoryFallback;
+  }
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch {
+    // Damaged. Storage itself works, so this is not a reason to stop saving.
+  }
+  setAside(raw);
+  return {};
+}
+
+/** Keeps a list that can't be read under another key, as the next save writes over it. */
+function setAside(raw) {
+  try {
+    window.localStorage.setItem(`${KEY}.unreadable`, raw);
+  } catch {
+    // No room for a copy.
   }
 }
 
