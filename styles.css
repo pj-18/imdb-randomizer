@@ -1039,8 +1039,20 @@ body:has([data-stage='spinning']) .grain {
   letter-spacing: 0;
 }
 
-.pick__stars {
+.pick__rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
   margin-top: 0.9rem;
+}
+
+.pick__watches {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.pick__stars {
   color: var(--amber);
   font-size: 1.5rem;
   line-height: 1;
