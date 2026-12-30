@@ -13,6 +13,12 @@ const SIZES = [
 // The film most likely to run out of room.
 const longest = movies.reduce((a, b) => (b.title.length > a.title.length ? b : a));
 
+// At the device's own pixel density, which the other tests skip for speed: a style can apply to high-density
+// screens only, and these are the tests that would see it move something.
+test.use({
+  deviceScaleFactor: async ({}, use, testInfo) => use(testInfo.project.metadata.nativeDensity),
+});
+
 for (const [width, height] of SIZES) {
   test(`the picked title is in the clear at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
