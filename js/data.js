@@ -12,13 +12,20 @@ export function decadeOf(year) {
   return `${Math.floor(year / 10) * 10}s`;
 }
 
+/** Letterboxd's wording reads like missing data. */
+const LANGUAGE_NAMES = { 'No spoken language': 'No dialogue' };
+
 /** @returns {Promise<Array>} movies, best rated first, each with a stable id. */
 export async function loadMovies() {
   const res = await fetch(DATA_URL);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const { movies } = await res.json();
   if (!Array.isArray(movies) || !movies.length) throw new Error('The list is empty.');
-  return movies.map((m) => ({ ...m, decade: decadeOf(m.year) }));
+  return movies.map((m) => ({
+    ...m,
+    language: LANGUAGE_NAMES[m.language] ?? m.language,
+    decade: decadeOf(m.year),
+  }));
 }
 
 /** Sorted unique genre list, for the filter UI. */
