@@ -47,6 +47,7 @@ async function load(src) {
 function createLayer(root, className) {
   let turn = 0; // A picture that finishes loading after a newer request is dropped.
   return {
+    /** @returns {Promise<boolean>} whether the picture went up */
     async show(make) {
       turn += 1;
       const mine = turn;
@@ -54,14 +55,15 @@ function createLayer(root, className) {
       try {
         node = await make();
       } catch {
-        return;
+        return false;
       }
-      if (mine !== turn) return;
+      if (mine !== turn) return false;
       node.classList.add(className);
       const old = [...root.children];
       root.append(node);
       // The old one stays underneath until it is fully covered.
       setTimeout(() => old.forEach((o) => o.remove()), reducedMotion.matches ? 0 : FADE_MS);
+      return true;
     },
     /** Drops whatever is still loading. */
     cancel() {
@@ -97,12 +99,13 @@ export function createScene(root, stage) {
     async show(film) {
       stills.cancel();
       if (!film.still || saving) return;
-      await stills.show(async () => {
+      const shown = await stills.show(async () => {
         const img = await load(sized(film.still));
         img.alt = '';
-        root.classList.add('has-still');
         return img;
       });
+      // Not while loading: by then clear() may have been called, and there would be no picture.
+      if (shown) root.classList.add('has-still');
     },
 
     /** Back to the colour alone. */
