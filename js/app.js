@@ -6,7 +6,13 @@
  */
 
 import { loadMovies, allGenres, allDecades, allLanguages } from './data.js';
-import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage.js';
+import {
+  loadWatched,
+  markWatched,
+  unmarkWatched,
+  onChangedElsewhere,
+  isPersistent,
+} from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
 import { createReel, prefersReducedMotion, sampleCandidates } from './reel.js';
 import { createChart } from './chart.js';
@@ -109,6 +115,13 @@ function setWatched(id, watched) {
   if (!isPersistent() && dom.storageWarning.hidden) warnNotSaving();
   // The reel hasn't been spun yet, so it can still swap in films that may be picked.
   if (state.fresh && (!watched || state.candidates.some((m) => m.id === id))) refreshCandidates();
+  render();
+}
+
+/** Takes over what another tab saved. A spin under way checks its winner once it stops. */
+function syncWatched() {
+  state.watched = loadWatched();
+  if (state.fresh) refreshCandidates();
   render();
 }
 
@@ -633,6 +646,8 @@ async function init() {
     dom.resultPosterFallback.hidden = false;
     dom.resultPosterFallback.textContent = state.pick?.title ?? '';
   });
+
+  onChangedElsewhere(syncWatched);
 
   refreshCandidates();
   render();

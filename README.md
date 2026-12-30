@@ -61,7 +61,8 @@ change `.scene__shade` or the width of the words.
 Stored in `localStorage` under `imdbRandomizer.watched.v1` as a map of film id → timestamp. The key's
 name is from when the list was IMDb's; renaming it would wipe saved progress. A film's id is its IMDb
 id, or `lb:<slug>` if it has none. Keying on that (not a list position) means regenerating `movies.json` can't scramble saved
-progress. Clearing browser data removes the key and resets the counts to zero.
+progress. Clearing browser data removes the key and resets the counts to zero. Tabs open at the same
+time follow each other's changes.
 
 If a browser blocks site storage entirely (Safari private mode, cookies disabled), the page falls
 back to in-memory state and shows a notice — it still works, it just won't persist. The same happens
