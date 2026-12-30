@@ -434,6 +434,11 @@ async function onSpin() {
     return;
   }
 
+  // A panel opened by keyboard stays open when focus leaves it, and its filters would still work.
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
+    button.popoverTargetElement?.hidePopover();
+  }
+
   state.spinning = true;
   state.fresh = false;
   dom.status.textContent = 'Spinning…';
@@ -441,18 +446,30 @@ async function onSpin() {
   render();
   if (dom.stage.getBoundingClientRect().top < -40) dom.stage.scrollIntoView();
 
+  let missed = null;
   try {
     const winner = await reel.spin(scene.prepare);
     if (!prefersReducedMotion()) await new Promise((done) => setTimeout(done, LANDED_MS));
-    scene.show(winner);
-    dom.status.textContent = `Landed on ${winner.title}.`;
-    state.pick = winner;
+    // The list below stays live during a spin, so the winner may have been marked watched since.
+    if (spinnablePool(state.movies, state.filters, state.watched).includes(winner)) {
+      scene.show(winner);
+      dom.status.textContent = `Landed on ${winner.title}.`;
+      state.pick = winner;
+    } else {
+      missed = winner;
+    }
   } finally {
     state.spinning = false;
     scene.dim(false);
+    if (missed) refreshCandidates();
     render();
   }
   if (state.pick) revealPick();
+  // With nothing left to spin for, the status already says so.
+  if (missed && !dom.spin.disabled) {
+    dom.status.textContent = `${missed.title} was ruled out during the spin. Spin again.`;
+    if (document.activeElement === document.body) dom.spin.focus({ preventScroll: true });
+  }
 }
 
 /** Carries the winning poster from the reel to its place beside the title. */
