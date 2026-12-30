@@ -13,7 +13,8 @@ export function decadeOf(year) {
 }
 
 /** Letterboxd's wording reads like missing data. */
-const LANGUAGE_NAMES = { 'No spoken language': 'No dialogue' };
+const NO_DIALOGUE = 'No dialogue';
+const LANGUAGE_NAMES = { 'No spoken language': NO_DIALOGUE };
 
 /** @returns {Promise<Array>} movies, best rated first, each with a stable id. */
 export async function loadMovies() {
@@ -33,9 +34,14 @@ export function allGenres(movies) {
   return [...new Set(movies.flatMap((m) => m.genres))].sort();
 }
 
-/** Sorted unique language list. A film without one is only there when no language is chosen. */
+/**
+ * Sorted unique language list, with "No dialogue" last: it isn't a language. A film without one at
+ * all is only there when no language is chosen.
+ */
 export function allLanguages(movies) {
-  return [...new Set(movies.map((m) => m.language).filter(Boolean))].sort();
+  return [...new Set(movies.map((m) => m.language).filter(Boolean))].sort(
+    (a, b) => (a === NO_DIALOGUE) - (b === NO_DIALOGUE) || a.localeCompare(b)
+  );
 }
 
 /** Decades present in the data, newest first. */
