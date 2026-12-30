@@ -34,6 +34,7 @@ const dom = {
   resultPosterFallback: $('result-poster-fallback'),
   resultTitle: $('result-title'),
   resultRating: $('result-rating'),
+  resultWatches: $('result-watches'),
   resultYear: $('result-year'),
   resultMeta: $('result-meta'),
   resultPlot: $('result-plot'),
@@ -154,6 +155,17 @@ function tick() {
   return i;
 }
 
+/** How often PJ has watched it, if more than once. A list saved before this was counted says nothing. */
+function renderWatches({ watches = 0, watchedBefore = false }) {
+  // A viewing from before the diary adds one, and there may have been others.
+  const times = watches + (watchedBefore ? 1 : 0);
+  dom.resultWatches.hidden = times < 2;
+  dom.resultWatches.textContent =
+    times < 2
+      ? ''
+      : `PJ watched it ${watchedBefore ? 'at least ' : ''}${times === 2 ? 'twice' : `${times} times`}`;
+}
+
 /** PJ's review, one paragraph per item. One with spoilers stays shut until it is opened. */
 function renderReview(movie) {
   // Marking the film watched re-renders the card; that must not shut a review being read.
@@ -201,6 +213,7 @@ function renderResult() {
   dom.resultYear.textContent = movie.year ?? '';
   dom.resultRating.replaceChildren(starRow(movie.rating));
   dom.resultRating.setAttribute('aria-label', `PJ rated it ${movie.rating} out of 5`);
+  renderWatches(movie);
   renderReview(movie);
   dom.resultPlot.textContent = movie.plot;
   dom.resultMeta.textContent = [

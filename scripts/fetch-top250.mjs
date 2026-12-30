@@ -90,7 +90,9 @@ function foldFilm(slug, entries) {
     url: (reviewed ?? newest).url,
     thumb: posterAt(poster, 230),
     poster: posterAt(poster, 460),
-    times: entries.length,
+    // Viewings in the diary. When every one is marked as a rewatch, there was one before it was kept.
+    watches: entries.length,
+    watchedBefore: entries.every((e) => e.rewatch),
     lastWatched: newest.watched ?? '',
   };
 }
@@ -112,12 +114,12 @@ function pickTop(entries) {
       (a, b) =>
         b.rating - a.rating ||
         Number(b.liked) - Number(a.liked) ||
-        b.times - a.times ||
+        b.watches - a.watches ||
         b.lastWatched.localeCompare(a.lastWatched) ||
         a.slug.localeCompare(b.slug)
     )
     .slice(0, EXPECTED_COUNT)
-    .map(({ times, lastWatched, ...film }) => film);
+    .map(({ lastWatched, ...film }) => film);
 }
 
 /* ---------- details from the film pages ---------- */

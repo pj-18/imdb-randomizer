@@ -175,6 +175,10 @@ It holds `movies.json` and nothing else, so the daily commits stay out of `main`
 Every film counts once, with the rating from its latest viewing that has one. Films are ordered by
 rating; ties go to liked films, then the most often logged, then the most recently watched.
 
+An opened film says how often PJ has watched it, if more than once. That is the number of diary
+entries, plus one when all of them are marked as rewatches, as there was then an earlier viewing. The
+page says "at least" for those, since there may have been more than one.
+
 ### Why the data is baked in rather than fetched live
 
 The page could read the diary directly, but not the film pages, so there would be no genres or

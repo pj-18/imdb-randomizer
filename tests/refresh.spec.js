@@ -92,3 +92,35 @@ test.describe('film ids, which watched marks are saved under', () => {
     });
   }
 });
+
+test.describe('how often a film was watched', () => {
+  test.setTimeout(90_000);
+  const [film] = movies;
+
+  for (const [diary, rewatches, watches, watchedBefore] of [
+    ['one viewing', [false], 1, false],
+    ['a first viewing and two rewatches', [false, true, true], 3, false],
+    ['one viewing, marked as a rewatch', [true], 1, true],
+    ['two viewings, both marked as rewatches', [true, true], 2, true],
+  ]) {
+    test(diary, ({}, testInfo) => {
+      const out = testInfo.outputPath('movies.json');
+      writeFileSync(out, JSON.stringify({ movies }));
+      execFileSync(
+        process.execPath,
+        [
+          '--import',
+          resolve('tests/letterboxd-stub.js'),
+          join(ROOT, 'scripts/fetch-top250.mjs'),
+          '--out',
+          out,
+        ],
+        {
+          env: { ...process.env, STUB_SLUG: film.slug, STUB_REWATCHES: JSON.stringify(rewatches) },
+        }
+      );
+      const saved = JSON.parse(readFileSync(out, 'utf8')).movies.find((m) => m.slug === film.slug);
+      expect(saved).toMatchObject({ watches, watchedBefore });
+    });
+  }
+});
