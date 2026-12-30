@@ -91,6 +91,9 @@ const LANDED_MS = 450;
 /** How long the notice about a failed save stays up. The warning in the lobby stays for good. */
 const NOTICE_MS = 10_000;
 
+/** The width at which styles.css lays the controls out for a phone. */
+const phone = window.matchMedia('(max-width: 47.99rem)');
+
 const chart = createChart(dom.lobbyChartRoot);
 const scene = createScene(dom.scene, dom.stage);
 const reel = createReel(dom.reel, {
@@ -257,7 +260,11 @@ function renderSpinAvailability() {
   const scoped = isActive(state.filters);
 
   dom.spin.disabled = state.spinning || pool.length === 0;
-  dom.spin.textContent = state.pick ? 'Spin again' : 'Spin';
+  // Narrow phones show "Spin" alone.
+  const again = document.createElement('span');
+  again.className = 'spin__again';
+  again.textContent = ' again';
+  dom.spin.replaceChildren('Spin', ...(state.pick ? [again] : []));
   for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.clearFilters]) {
     button.disabled = state.spinning;
   }
@@ -433,24 +440,34 @@ function renderGrid() {
       : 'Tap a film you’ve already seen and the reel will skip it.';
 }
 
-/** What a filter button says: its chosen values, up to `most` of them, or that anything goes. */
-function describe(set, anything, most = 2) {
+/** A filter button's words: its chosen values, up to `most` of them and a count of the rest, or that
+ * anything goes. Phones hide the "Any", and count more than one choice: "2 genres". */
+function labelChip(button, set, kind, plural, most) {
+  const text = button.firstElementChild;
   const values = [...set];
-  if (values.length === 0) return anything;
-  const more = values.length > most ? ` +${values.length - most}` : '';
-  return values.slice(0, most).join(', ') + more;
+  button.classList.toggle('is-set', values.length > 0);
+  if (values.length === 0) {
+    const any = document.createElement('span');
+    any.className = 'chip__any';
+    any.textContent = 'Any ';
+    const name = document.createElement('span');
+    name.className = 'chip__kind';
+    name.textContent = kind;
+    text.replaceChildren(any, name);
+  } else if (values.length > 1 && phone.matches) {
+    text.textContent = `${values.length} ${plural}`;
+  } else {
+    const more = values.length > most ? ` +${values.length - most}` : '';
+    text.textContent = values.slice(0, most).join(', ') + more;
+  }
 }
 
 function renderFilterChips() {
   dom.clearFilters.hidden = !isActive(state.filters);
   const { genres, decades, languages } = state.filters;
-  dom.genreOpen.firstElementChild.textContent = describe(genres, 'Any genre');
-  dom.decadeOpen.firstElementChild.textContent = describe(decades, 'Any year');
-  // One name only: beside the spin button there isn't room for two on a phone.
-  dom.languageOpen.firstElementChild.textContent = describe(languages, 'Any language', 1);
-  dom.genreOpen.classList.toggle('is-set', genres.size > 0);
-  dom.decadeOpen.classList.toggle('is-set', decades.size > 0);
-  dom.languageOpen.classList.toggle('is-set', languages.size > 0);
+  labelChip(dom.genreOpen, genres, 'genre', 'genres', 2);
+  labelChip(dom.decadeOpen, decades, 'year', 'decades', 2);
+  labelChip(dom.languageOpen, languages, 'language', 'languages', 1);
   for (const btn of document.querySelectorAll('[data-filter-kind]')) {
     const set = state.filters[btn.dataset.filterKind];
     btn.setAttribute('aria-pressed', String(set.has(btn.dataset.filterValue)));
@@ -686,6 +703,7 @@ async function init() {
   setupPanels();
 
   dom.spin.addEventListener('click', onSpin);
+  phone.addEventListener('change', renderFilterChips);
   dom.resultClose.addEventListener('click', closePick);
   dom.clearFilters.addEventListener('click', () => {
     // This button is about to go, so move focus to the first filter.

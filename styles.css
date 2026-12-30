@@ -759,59 +759,112 @@ body:has([data-stage='spinning']) .grain {
   border-radius: 999px;
 }
 
-/* phones: filters in a row, and the spin button under the thumb */
+/* phones: the filters and the spin button in one row, the button at the thumb's end */
 @media (max-width: 47.99rem) {
   .controls {
+    --spin-width: 5.75rem;
     position: sticky;
     bottom: 0;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* each filter as wide as its words, sharing what is left; the button's width is set, so it
+       doesn't change size with what is chosen */
+    grid-template-columns: repeat(3, minmax(0, auto)) var(--spin-width);
+    column-gap: 0.4rem;
   }
 
   /* the words scroll under it when there are a lot of them */
   [data-stage='landed'] .controls {
-    --controls: 8.8rem;
+    --controls: 5.5rem;
     background: linear-gradient(transparent, rgb(13 12 10 / 0.96) 1.4rem);
   }
 
   [data-stage='landed'] .spin:enabled ~ .controls__status {
     position: absolute;
+    pointer-events: none;
   }
 
-  .controls__filters {
-    justify-content: flex-start;
-  }
-
-  .controls__filters:has(~ .controls__end > .controls__clear[hidden]) {
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
-
-  /* its two buttons take their own places in the grid */
+  /* their buttons take their own places in the grid */
+  .controls__filters,
   .controls__end {
     display: contents;
   }
 
-  .controls__clear {
-    grid-area: 1 / 2;
-    justify-self: end;
-    font-size: 0.9375rem;
-  }
-
-  /* One row for both, spanning the columns so that neither widens "Clear filters" above. The
-     chip has a set width, so the spin button doesn't change size with what is chosen. */
-  .spin,
-  .controls__language {
-    grid-area: 2 / 1 / auto / -1;
+  .controls .chip--open {
+    grid-row: 1;
+    gap: 0.4em;
+    padding: 0 0.6rem;
+    font-size: 0.875rem;
   }
 
   .spin {
+    grid-area: 1 / 4;
     min-width: 0;
-    margin-right: 10.5rem;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.2rem;
+    white-space: nowrap;
   }
 
-  .controls__language {
+  /* "Clear filters" shares the status line's row, and adds no height: nothing moves when it shows */
+  .controls__status,
+  .controls__clear {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .controls__clear {
+    /* above the status line, whose box reaches under it */
+    position: relative;
     justify-self: end;
-    width: 9.5rem;
+    align-self: center;
+    margin-block: -0.4rem;
+    font-size: 0.875rem;
+  }
+
+  .controls:has(.controls__clear:not([hidden])) .controls__status {
+    padding-right: 6.5rem;
+    text-align: left;
+  }
+}
+
+/* too narrow for "Any" */
+@media (max-width: 29.99rem) {
+  .controls .chip--open {
+    gap: 0.35em;
+    padding: 0 0.55rem;
+    font-size: 0.8125rem;
+  }
+
+  .chip__any {
+    display: none;
+  }
+
+  .chip__kind {
+    text-transform: capitalize;
+  }
+}
+
+/* under 390px the button just says "Spin" */
+@media (max-width: 24.36rem) {
+  .controls {
+    --spin-width: 4rem;
+  }
+
+  .spin__again {
+    display: none;
+  }
+}
+
+/* the narrowest phones: a chosen filter gives up its arrow for the words, its amber edge says enough */
+@media (max-width: 22.49rem) {
+  .controls {
+    column-gap: 0.25rem;
+  }
+
+  .controls .chip--open {
+    padding: 0 0.45rem;
+  }
+
+  .controls .chip--open.is-set::after {
+    content: none;
   }
 }
 
@@ -1314,7 +1367,7 @@ summary.review__heading {
 /* the small one under the spin button, on upright phones */
 @media (max-width: 47.99rem) and (orientation: portrait) {
   .stage {
-    --controls: 15rem;
+    --controls: 10.75rem;
   }
 
   .lobby {
@@ -1330,7 +1383,7 @@ summary.review__heading {
 
   .progress--lobby {
     display: block;
-    grid-column: 1 / -1;
+    grid-area: 3 / 1 / auto / -1;
   }
 
   /* the result needs the room */
@@ -1352,7 +1405,7 @@ summary.review__heading {
 @media (max-width: 47.99rem) and (orientation: portrait) and (min-height: 46rem) {
   .stage {
     --air: clamp(0rem, (100svh - 48rem) * 0.075, 1rem);
-    --controls: calc(18.4rem + var(--air));
+    --controls: calc(14rem + var(--air));
   }
 
   /* any height the posters can't use is shared out, not left in one hole above the filters */
