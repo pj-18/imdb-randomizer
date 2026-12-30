@@ -327,8 +327,9 @@ export function createReel(root, { onCentre }) {
     spread = 0;
     layout();
 
-    const index = Math.floor(Math.random() * films.length);
-    const winner = films[index];
+    // Drawn from the cards, not `films`: a change of films leaves the two in different orders.
+    const index = Math.floor(Math.random() * cards.length);
+    const winner = cards[index].film;
     onChosen(winner);
 
     // A lone poster has nothing to spin past.

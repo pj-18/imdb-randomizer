@@ -96,6 +96,52 @@ test.describe('changes during a spin', () => {
   });
 });
 
+test.describe('the reel and the result agree', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  /** Three films of one decade, so that filtering by it keeps all three on the reel. */
+  const trio = movies
+    .map((film) => movies.filter((m) => decadeOf(m) === decadeOf(film)))
+    .find((films) => films.length >= 3)
+    .slice(0, 3);
+
+  /** Every draw is a half: the reel samples in list order, and a spin takes the middle of three. */
+  const openThree = async (page) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.5;
+    });
+    await open(page, { saved: allWatchedExcept(...trio) });
+  };
+
+  /** The poster in the middle of the reel is the one stacked above all the others. */
+  const expectSameFilm = async (page) => {
+    const url = await page.locator('#result-link').getAttribute('href');
+    const film = movies.find((m) => m.url === url);
+    const poster = page.locator('#reel .card[style*="z-index: 100;"] img');
+    const src = await poster.getAttribute('src');
+    expect([film.thumb, film.poster], `poster for ${film.title}`).toContain(src);
+  };
+
+  test('after spinning again', async ({ page }) => {
+    await openThree(page);
+    await spinAndLand(page);
+    await expectSameFilm(page);
+    await spinAndLand(page);
+    await expectSameFilm(page);
+  });
+
+  test('after a filter change', async ({ page }) => {
+    await openThree(page);
+    await spinAndLand(page);
+    await page.locator('#decade-open').click();
+    await page.locator(`#decade-filters [data-filter-value="${decadeOf(trio[0])}"]`).click();
+    await page.locator('#decade-panel .panel__done').click();
+    await expect(stage(page)).toHaveAttribute('data-stage', 'idle');
+    await spinAndLand(page);
+    await expectSameFilm(page);
+  });
+});
+
 test.describe('the picture behind the pick', () => {
   const film = movies.find((m) => m.still);
   /** The wide still, in either of the sizes the page picks from. */
