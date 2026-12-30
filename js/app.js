@@ -48,6 +48,7 @@ const dom = {
   languageFilters: $('language-filters'),
   clearFilters: $('clear-filters'),
   tabGrid: $('tab-grid'),
+  tabHistory: $('tab-history'),
   history: $('history'),
   historyEmpty: $('history-empty'),
   grid: $('grid'),
@@ -260,6 +261,10 @@ function renderHistory() {
 
   dom.historyEmpty.hidden = rows.length > 0;
 
+  const buttons = () => [...dom.history.querySelectorAll('button')];
+  const focusedAt = buttons().indexOf(document.activeElement);
+  const focusedFilm = document.activeElement?.dataset.film;
+
   dom.history.replaceChildren(
     ...rows.map(({ movie, ts }) => {
       const li = document.createElement('li');
@@ -287,6 +292,7 @@ function renderHistory() {
       btn.type = 'button';
       btn.className = 'chip';
       btn.textContent = 'Unwatch';
+      btn.dataset.film = movie.id;
       btn.setAttribute('aria-label', `Unwatch ${movie.title}`);
       btn.addEventListener('click', () => setWatched(movie.id, false));
 
@@ -294,6 +300,12 @@ function renderHistory() {
       return li;
     })
   );
+
+  // The focused button was just replaced. If its film has left the list, the next row takes over.
+  if (focusedAt < 0) return;
+  const now = buttons();
+  const next = now.find((b) => b.dataset.film === focusedFilm) ?? now[focusedAt] ?? now.at(-1);
+  (next ?? dom.tabHistory).focus({ preventScroll: true });
 }
 
 function buildFilm(movie) {
@@ -617,6 +629,8 @@ async function init() {
 
   dom.spin.addEventListener('click', onSpin);
   dom.clearFilters.addEventListener('click', () => {
+    // This button is about to go, so move focus to the first filter.
+    if (document.activeElement === dom.clearFilters) dom.genreOpen.focus({ preventScroll: true });
     state.filters = createFilters();
     onFiltersChanged();
   });
