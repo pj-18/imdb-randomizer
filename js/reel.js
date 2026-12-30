@@ -27,6 +27,14 @@ const PART_MS = 600;
 const MORPH_MS = 600;
 /** How long a spin waits for posters that are still loading. */
 const PATIENCE_MS = 600;
+/** A turn by hand: how far a drag or a sideways swipe goes for one card, in card widths. */
+const DRAG_STEP = 0.72;
+/** Pixels a pointer moves before a press counts as a drag, not a click. */
+const DRAG_SLACK = 6;
+/** How long a wheel has to stay still before the reel squares up to a card. */
+const WHEEL_REST_MS = 140;
+/** A page scroll this recent carries on, even if a poster arrives under the pointer. */
+const PAGE_SCROLL_MS = 250;
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const prefersReducedMotion = () => reducedMotion.matches;
@@ -75,6 +83,8 @@ function createCard(film) {
   title.textContent = film.title;
   const img = document.createElement('img');
   img.alt = '';
+  // The browser's own picture drag would take the pointer from the reel.
+  img.draggable = false;
   img.addEventListener('load', () => title.remove());
   img.addEventListener('error', () => img.remove());
   img.src = film.thumb;
@@ -84,9 +94,12 @@ function createCard(film) {
 
 /**
  * @param {HTMLElement} root
- * @param {{onCentre: (film: object) => void}} options called with the film that is now in the middle
+ * @param {object} options
+ * @param {(film: object) => void} options.onCentre called with the film that is now in the middle
+ * @param {(film: object) => void} options.onOpen called with a clicked film, once it is in the middle
+ * @param {(film: object) => void} options.onTurn called with the film an arrow key turns to
  */
-export function createReel(root, { onCentre }) {
+export function createReel(root, { onCentre, onOpen, onTurn }) {
   let films = [];
   let cards = [];
   /** The card in the middle. Between two cards while moving. */
@@ -99,6 +112,15 @@ export function createReel(root, { onCentre }) {
   let idle = false;
   let inView = true;
   let hovered = false;
+  let focused = false;
+  /** The press that may become a drag. */
+  let drag = null;
+  let dragged = false;
+  /** The card a turn by hand is heading for. */
+  let aim = null;
+  let wheelTimer = 0;
+  let wheeledAt = -Infinity;
+  let scrolledAt = -Infinity;
   let timer = 0;
   let frame = 0;
   let morph = 0;
@@ -192,7 +214,7 @@ export function createReel(root, { onCentre }) {
 
   function rest() {
     clearTimeout(timer);
-    if (!idle || !inView || hovered || document.hidden || films.length < 2) return;
+    if (!idle || !inView || hovered || focused || drag || document.hidden || films.length < 2) return;
     if (prefersReducedMotion()) return;
     timer = setTimeout(async () => {
       const from = position;
@@ -204,6 +226,146 @@ export function createReel(root, { onCentre }) {
       rest();
     }, HOLD_MS);
   }
+
+  /* ---------- turning by hand ---------- */
+
+  /** Stops whatever is moving the reel, ready for a hand to move it. */
+  function hold() {
+    clearTimeout(timer);
+    clearTimeout(wheelTimer);
+    cancelAnimationFrame(frame);
+    endMorph();
+    aim = null;
+    spread = 0;
+  }
+
+  /** Forgets a drag or a wheel turn that the page has overtaken. */
+  function letGo() {
+    clearTimeout(wheelTimer);
+    drag = null;
+    aim = null;
+    root.classList.remove('is-dragging');
+  }
+
+  /** Runs on to card `target`, counted on from where the reel is, and squares up to it. */
+  async function glideTo(target) {
+    hold();
+    aim = target;
+    const from = position;
+    if (!prefersReducedMotion()) {
+      const ms = 250 + 90 * Math.min(5, Math.abs(target - from));
+      await animate(ms, (t) => {
+        position = from + (target - from) * easeOut(t);
+      });
+    }
+    aim = null;
+    position = mod(target, cards.length);
+    layout();
+    settled();
+    rest();
+  }
+
+  const turnable = () => idle && films.length > 1;
+
+  root.addEventListener('pointerdown', (e) => {
+    dragged = false;
+    if (!turnable() || !e.isPrimary || e.button !== 0) return;
+    drag = { id: e.pointerId, x: e.clientX, from: position, moving: false, last: e.clientX, at: e.timeStamp, speed: 0 };
+    clearTimeout(timer);
+  });
+
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== drag?.id) return;
+    if (!drag.moving) {
+      if (Math.abs(e.clientX - drag.x) < DRAG_SLACK) return;
+      hold();
+      drag.moving = true;
+      // From here, so that the reel doesn't jump by the slack.
+      drag.x = e.clientX;
+      drag.from = position;
+      root.setPointerCapture(e.pointerId);
+      root.classList.add('is-dragging');
+    }
+    const ms = e.timeStamp - drag.at;
+    if (ms > 0) drag.speed = (e.clientX - drag.last) / ms;
+    drag.last = e.clientX;
+    drag.at = e.timeStamp;
+    position = drag.from - (e.clientX - drag.x) / (width * DRAG_STEP);
+    layout();
+  });
+
+  function release(e) {
+    if (e.pointerId !== drag?.id) return;
+    const { moving, speed, at } = drag;
+    letGo();
+    if (!moving) return rest();
+    dragged = true;
+    // A flick carries on a few cards; a drag that stopped before letting go does not.
+    const fling = e.timeStamp - at < 80 ? (-speed * 150) / (width * DRAG_STEP) : 0;
+    glideTo(Math.round(position + Math.max(-5, Math.min(5, fling))));
+  }
+
+  root.addEventListener('pointerup', release);
+  root.addEventListener('pointercancel', release);
+  // A mouse let go outside the reel, before it moved far enough to be captured.
+  window.addEventListener('pointerup', release);
+
+  window.addEventListener('scroll', () => (scrolledAt = performance.now()), { passive: true });
+
+  root.addEventListener(
+    'wheel',
+    (e) => {
+      if (!turnable() || e.ctrlKey) return; // Ctrl and the wheel is the browser's zoom.
+      const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 16 : 1);
+      if (delta === 0) return;
+      const now = performance.now();
+      const turning = now - wheeledAt < PAGE_SCROLL_MS;
+      // Up and down turns the reel only from a poster, and never cuts short a scroll of the page.
+      if (!sideways && !turning && (!e.target.closest('.card') || now - scrolledAt < PAGE_SCROLL_MS)) {
+        return;
+      }
+      e.preventDefault();
+      wheeledAt = now;
+      hold();
+      position += Math.max(-1, Math.min(1, delta / 200));
+      layout();
+      // On to the next card in the direction of travel, unless it has barely left this one.
+      const target = delta > 0 ? Math.ceil(position - 0.15) : Math.floor(position + 0.15);
+      wheelTimer = setTimeout(() => glideTo(target), WHEEL_REST_MS);
+    },
+    { passive: false }
+  );
+
+  root.addEventListener('keydown', (e) => {
+    if (!idle || films.length === 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (films.length < 2) return;
+      const target = (aim ?? Math.round(position)) + (e.key === 'ArrowRight' ? 1 : -1);
+      onTurn(cards[mod(target, cards.length)].film);
+      glideTo(target);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) open(mod(aim ?? Math.round(position), cards.length));
+    }
+  });
+
+  root.addEventListener('click', (e) => {
+    const node = e.target.closest('.card');
+    const index = cards.findIndex((card) => card.node === node);
+    if (!dragged && index >= 0) open(index);
+    dragged = false;
+  });
+
+  root.addEventListener('focus', () => {
+    focused = root.matches(':focus-visible');
+    rest();
+  });
+  root.addEventListener('blur', () => {
+    focused = false;
+    rest();
+  });
 
   root.addEventListener('pointerenter', (e) => {
     hovered = e.pointerType === 'mouse';
@@ -283,6 +445,7 @@ export function createReel(root, { onCentre }) {
   /* ---------- what the page calls ---------- */
 
   function render(candidates) {
+    letGo();
     cancelAnimationFrame(frame);
     clearTimeout(timer);
     films = candidates;
@@ -290,6 +453,8 @@ export function createReel(root, { onCentre }) {
     parted = false;
     idle = films.length > 0;
     root.classList.toggle('is-empty', !idle);
+    root.classList.toggle('is-single', films.length < 2);
+    root.tabIndex = idle ? 0 : -1;
 
     if (cards.length > 0 && !prefersReducedMotion()) {
       change(films);
@@ -321,6 +486,7 @@ export function createReel(root, { onCentre }) {
   async function spin(onChosen) {
     if (films.length === 0) return null;
     idle = false;
+    letGo();
     endMorph();
     clearTimeout(timer);
     cancelAnimationFrame(frame);
@@ -351,6 +517,40 @@ export function createReel(root, { onCentre }) {
     return winner;
   }
 
+  /** Brings card `index` to the middle, the short way round, and hands its film to the page. */
+  async function open(index) {
+    if (!idle) return;
+    idle = false;
+    letGo();
+    hold();
+    const from = position;
+    const travel = offsetOf(index, cards.length);
+    const { film } = cards[index];
+    sharpen(cards[index]);
+    if (Math.abs(travel) > 0.01 && !prefersReducedMotion()) {
+      await animate(250 + 90 * Math.min(4, Math.abs(travel)), (t) => {
+        position = from + travel * easeInOut(t);
+      });
+    }
+    position = index;
+    layout();
+    settled();
+    onOpen(film);
+  }
+
+  /** Brings both sides back after a pick, with the same film still in the middle. */
+  function reopen() {
+    parted = false;
+    idle = films.length > 0;
+    if (prefersReducedMotion()) {
+      spread = 0;
+      return layout();
+    }
+    animate(PART_MS, (t) => {
+      spread = 1 - easeOut(t);
+    }).then(rest);
+  }
+
   /** Where the middle poster is on screen, for the page to carry on from. */
   const middleRect = () => middle().node.getBoundingClientRect();
 
@@ -363,5 +563,5 @@ export function createReel(root, { onCentre }) {
     });
   }
 
-  return { render, spin, part, middleRect };
+  return { render, spin, part, reopen, middleRect };
 }
