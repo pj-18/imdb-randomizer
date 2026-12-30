@@ -184,3 +184,20 @@ test.describe('the picture behind the pick', () => {
     await expect(scene(page)).not.toHaveClass(/has-still/);
   });
 });
+
+// The plot is labelled whether or not PJ reviewed the film.
+for (const [kind, reviewed] of [
+  ['with', true],
+  ['without', false],
+]) {
+  test(`a film ${kind} a review has "About the film" over its plot`, async ({ page }) => {
+    const film = movies.find((m) => m.review.length > 0 === reviewed);
+    test.skip(!film, `no film ${kind} a review today`);
+    await open(page, { saved: allWatchedExcept(film) });
+    await spinAndLand(page);
+
+    await expect(page.locator('#result-plot')).toHaveText(film.plot);
+    await expect(page.getByRole('heading', { name: 'About the film' })).toBeVisible();
+    await expect(page.locator('#result-review')).toBeVisible({ visible: reviewed });
+  });
+}
