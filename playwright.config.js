@@ -10,7 +10,13 @@ const PORT = 4321;
 const { SITE_URL, SITE_ROOT } = process.env;
 
 const REFRESH = /refresh\.spec\.js/;
-const browser = (name, device) => ({ name, testIgnore: REFRESH, use: devices[device] });
+// One pixel per CSS pixel. The devices' own two or three make WebKit, which draws in software here, paint
+// up to nine times as many. No test compares pixels, and layouts and touch are the device's either way.
+const browser = (name, device) => ({
+  name,
+  testIgnore: REFRESH,
+  use: { ...devices[device], deviceScaleFactor: 1 },
+});
 
 export default defineConfig({
   testDir: 'tests',
@@ -18,6 +24,8 @@ export default defineConfig({
   forbidOnly: ci,
   // One more go on CI, recorded. A test that needed it is reported as flaky, not as passed.
   retries: ci ? 1 : 0,
+  // Every core of CI's machine: left to itself Playwright uses half of them.
+  workers: ci ? '100%' : undefined,
   reporter: ci ? [['github'], ['list'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: SITE_URL ?? `http://localhost:${PORT}/`,
