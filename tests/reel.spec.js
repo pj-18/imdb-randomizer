@@ -129,3 +129,33 @@ test.describe('mouse wheel', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   });
 });
+
+test('the reel goes round every film left, with only a screenful of cards in the page', async ({ page }) => {
+  const few = movies.slice(0, 30);
+  await open(page, { saved: allWatchedExcept(...few) });
+  await expect(page.locator('#reel .card')).toHaveCount(20);
+  await reel(page).focus();
+  const seen = new Set();
+  for (let i = 0; i < few.length; i += 1) {
+    seen.add(await middleSrc(page));
+    await page.keyboard.press('ArrowRight');
+  }
+  expect([...seen].sort()).toEqual(few.map((m) => m.id).sort());
+});
+
+test.describe('a spin on the whole list', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  // A draw from the far end of the list, past what a spin travels, and one just where it stops.
+  for (const [name, draw] of [['far off', 0.9], ['in view where it stops', 0.11]]) {
+    test(`lands on a winner ${name}`, async ({ page }) => {
+      await page.addInitScript(() => (Math.random = () => 0.5));
+      await open(page);
+      await page.evaluate((value) => (Math.random = () => value), draw);
+      await spinAndLand(page);
+      const winner = movies[Math.floor(draw * movies.length)];
+      await expect(title(page)).toHaveText(winner.title);
+      expect(await middleSrc(page)).toBe(winner.id);
+    });
+  }
+});

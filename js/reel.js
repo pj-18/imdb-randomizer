@@ -1,16 +1,15 @@
 /**
  * The poster reel: a curved row of posters that whips past and stops on one.
  *
- * 250 posters would be a lot of pictures for one spin, so each spin samples a handful of candidates
- * from the unwatched pool and loops them, each film once. Every unwatched film stays reachable because
- * the sample is redrawn each spin.
+ * The reel loops every film that can be picked, in a shuffled order. 250 posters would be a lot to
+ * draw, so only the cards near the middle are in the page: they come and go as it turns.
  *
  * The winner is chosen *first* and the animation is then aimed at it, rather than reading a result
  * off wherever the reel happens to stop. That makes the outcome correct by construction.
  */
 
-/** Films on the reel at a time. */
-export const REEL_COUNT = 20;
+/** Cards in the page at a time, at the most. */
+export const WINDOW = 20;
 
 const SPIN_MS = 4400;
 /** Cards that pass by in a spin, at the least. */
@@ -25,13 +24,23 @@ const ENTER_MS = 1000;
 const PART_MS = 600;
 /** A change of films. styles.css (.reel.is-morphing) takes the same time. */
 const MORPH_MS = 600;
+/** Posters fetched ahead on each side of the cards in the page. */
+const AHEAD = 4;
+/** A list longer than this is too long to spin all the way to the winner's place in it. */
+const LONG = MIN_TRAVEL + 2 * WINDOW + 6;
 /** How long a spin waits for posters that are still loading. */
 const PATIENCE_MS = 600;
 /** A turn by hand: how far a drag or a sideways swipe goes for one card, in card widths. */
 const DRAG_STEP = 0.72;
 /** Pixels a pointer moves before a press counts as a drag, not a click. */
 const DRAG_SLACK = 6;
-/** How long a wheel has to stay still before the reel squares up to a card. */
+/** How quickly a turn by hand closes on where it is heading: the time to cover about two thirds. */
+const FOLLOW_MS = 70;
+/** The same for a trackpad, which moves in small steps and should be kept up with. */
+const TRACK_MS = 40;
+/** A wheel step this big, this long after the last, is a click of a mouse wheel: one card. */
+const NOTCH = { pixels: 50, apart: 40 };
+/** How long a trackpad has to stay still before the reel squares up to a card. */
 const WHEEL_REST_MS = 140;
 /** A page scroll this recent carries on, even if a poster arrives under the pointer. */
 const PAGE_SCROLL_MS = 250;
@@ -64,14 +73,14 @@ function spinAt(t, travel) {
 }
 
 /**
- * Up to REEL_COUNT films drawn at random from the pool: the ones with the lowest numbers in `luck`.
- * While the numbers are kept, a change of pool keeps as many of the same films as it fairly can.
+ * The pool in a shuffled order: by the numbers in `luck`. While they are kept, the films keep their
+ * order round the reel as the pool changes.
  *
  * @param {Map<string, number>} luck film id to a random number, filled in as films are first seen
  */
-export function sampleCandidates(pool, luck, size = REEL_COUNT) {
+export function shuffle(pool, luck) {
   for (const film of pool) if (!luck.has(film.id)) luck.set(film.id, Math.random());
-  return [...pool].sort((a, b) => luck.get(a.id) - luck.get(b.id)).slice(0, size);
+  return [...pool].sort((a, b) => luck.get(a.id) - luck.get(b.id));
 }
 
 function createCard(film) {
@@ -101,7 +110,12 @@ function createCard(film) {
  */
 export function createReel(root, { onCentre, onOpen, onTurn }) {
   let films = [];
-  let cards = [];
+  /** The cards in the page, by their film's place in the list. */
+  let cards = new Map();
+  /** Every card made so far, by film id, so that a poster coming round again is already there. */
+  const made = new Map();
+  /** During a long spin, the winner stands in at the place where the reel will stop. */
+  let stand = null;
   /** The card in the middle. Between two cards while moving. */
   let position = 0;
   /** 0 is closed up; at 1 both sides have left the screen. */
@@ -116,8 +130,9 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   /** The press that may become a drag. */
   let drag = null;
   let dragged = false;
-  /** The card a turn by hand is heading for. */
-  let aim = null;
+  /** Where a turn by hand is heading, in cards, and how quickly. Null when there is none. */
+  let goal = null;
+  let pace = FOLLOW_MS;
   let wheelTimer = 0;
   let wheeledAt = -Infinity;
   let scrolledAt = -Infinity;
@@ -129,19 +144,50 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
 
   /* ---------- drawing ---------- */
 
-  /** Where card `i` of `size` is, in cards from the middle. */
-  function offsetOf(i, size) {
+  /** Cards in the page, and how far left of the middle the first of them can be. */
+  function span() {
+    const size = Math.min(films.length, WINDOW);
     // At rest, as many cards to the right of the middle as to the left, or one more.
-    const start = -Math.floor((size - 1) / 2) - 0.5;
-    return mod(i - position - start, size) + start;
+    return { size, start: -Math.floor((size - 1) / 2) - 0.5 };
+  }
+
+  const filmAt = (place) => (stand?.place === place ? stand.film : films[place]);
+
+  function cardFor(film) {
+    let card = made.get(film.id);
+    if (!card) made.set(film.id, (card = createCard(film)));
+    return card;
+  }
+
+  /** Puts in the page the cards that belong there now, and takes out the rest. */
+  function mount() {
+    const { size, start } = span();
+    const first = Math.ceil(position + start);
+    const next = new Map();
+    for (let at = first; at < first + size; at += 1) {
+      const place = mod(at, films.length);
+      const film = filmAt(place);
+      let card = cards.get(place);
+      if (card?.film !== film) {
+        card = cardFor(film);
+        // The stand-in can be in view along with the film's own card.
+        if ([...next.values()].includes(card)) card = createCard(film);
+      }
+      card.at = at;
+      next.set(place, card);
+    }
+    const staying = new Set(next.values());
+    for (const card of cards.values()) if (!staying.has(card)) card.node.remove();
+    for (const card of staying) if (!card.node.isConnected) root.append(card.node);
+    cards = next;
   }
 
   function layout() {
-    const size = cards.length;
+    mount();
+    const { size, start } = span();
     const leave = root.clientWidth / 2 + width;
-    const start = -Math.floor((size - 1) / 2) - 0.5;
-    cards.forEach((card, i) => {
-      const offset = offsetOf(i, size);
+    for (const card of cards.values()) {
+      const offset = card.at - position;
       const away = Math.abs(offset);
       const side = Math.sign(offset);
       const near = Math.min(away, 1);
@@ -151,7 +197,7 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
       const z = -width * (near * 0.5 + rest * 0.1);
       const { style } = card.node;
       style.transform = `translate3d(${x.toFixed(2)}px, 0, ${z.toFixed(2)}px) rotateY(${(-side * near * 44).toFixed(2)}deg)`;
-      // A card swaps ends half a place beyond the last one, so it fades out on the way there.
+      // A card comes and goes half a place beyond the last one, so it fades on the way there.
       const seen = Math.max(0, Math.min(1, 2 * Math.min(offset - start, start + size - offset)));
       style.opacity = parted && away < 0.5 ? 0 : seen.toFixed(3);
       card.img.style.opacity = (1 - Math.min(0.75, near * 0.3 + rest * 0.11)).toFixed(3);
@@ -161,7 +207,7 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
         card.level = level;
         style.zIndex = level;
       }
-    });
+    }
   }
 
   function measure() {
@@ -189,7 +235,7 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
 
   /* ---------- the middle card ---------- */
 
-  const middle = () => cards[mod(Math.round(position), cards.length)];
+  const middle = () => cards.get(mod(Math.round(position), films.length));
 
   /** The bigger poster, for the one card that is large enough to need it. */
   async function sharpen(card) {
@@ -206,6 +252,11 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   }
 
   function settled() {
+    // The posters just past each end, so that they are there when a turn brings them in.
+    const reach = Math.min(films.length, WINDOW + 2 * AHEAD) / 2;
+    for (let at = Math.floor(position - reach); at < position + reach; at += 1) {
+      cardFor(films[mod(at, films.length)]);
+    }
     sharpen(middle());
     onCentre(middle().film);
   }
@@ -221,7 +272,7 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
       await animate(GLIDE_MS, (t) => {
         position = from + easeInOut(t);
       });
-      position = mod(Math.round(position), cards.length);
+      position = mod(Math.round(position), films.length);
       settled();
       rest();
     }, HOLD_MS);
@@ -233,36 +284,60 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   function hold() {
     clearTimeout(timer);
     clearTimeout(wheelTimer);
+    wheelTimer = 0;
     cancelAnimationFrame(frame);
     endMorph();
-    aim = null;
+    goal = null;
     spread = 0;
   }
 
   /** Forgets a drag or a wheel turn that the page has overtaken. */
   function letGo() {
     clearTimeout(wheelTimer);
+    wheelTimer = 0;
     drag = null;
-    aim = null;
+    goal = null;
     root.classList.remove('is-dragging');
   }
 
-  /** Runs on to card `target`, counted on from where the reel is, and squares up to it. */
-  async function glideTo(target) {
-    hold();
-    aim = target;
-    const from = position;
-    if (!prefersReducedMotion()) {
-      const ms = 250 + 90 * Math.min(5, Math.abs(target - from));
-      await animate(ms, (t) => {
-        position = from + (target - from) * easeOut(t);
-      });
-    }
-    aim = null;
-    position = mod(target, cards.length);
+  /** The end of a turn by hand: square to a card, and settled on it. */
+  function arrive() {
+    position = mod(Math.round(goal), films.length);
+    goal = null;
     layout();
     settled();
     rest();
+  }
+
+  /**
+   * Eases the reel towards card `to`, counted on from where it is. A new `to` while it is moving
+   * carries on from the speed it has, so wheel clicks and arrow presses run together. Once it gets
+   * there, and no trackpad is still moving it, the reel has settled.
+   */
+  function follow(to, ms = FOLLOW_MS) {
+    if (goal === null) {
+      hold();
+      let last = performance.now() - 16;
+      const tick = (now) => {
+        const passed = Math.max(0, now - last);
+        last = now;
+        position += (goal - position) * (prefersReducedMotion() ? 1 : 1 - Math.exp(-passed / pace));
+        if (Math.abs(goal - position) > 0.004 || wheelTimer) {
+          layout();
+          frame = requestAnimationFrame(tick);
+          return;
+        }
+        arrive();
+      };
+      frame = requestAnimationFrame(tick);
+    }
+    goal = to;
+    pace = ms;
+    // Without motion there is nothing to ease. A trackpad still has to finish.
+    if (prefersReducedMotion() && ms !== TRACK_MS) {
+      cancelAnimationFrame(frame);
+      arrive();
+    }
   }
 
   const turnable = () => idle && films.length > 1;
@@ -301,8 +376,11 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     if (!moving) return rest();
     dragged = true;
     // A flick carries on a few cards; a drag that stopped before letting go does not.
-    const fling = e.timeStamp - at < 80 ? (-speed * 150) / (width * DRAG_STEP) : 0;
-    glideTo(Math.round(position + Math.max(-5, Math.min(5, fling))));
+    const velocity = e.timeStamp - at < 80 ? -speed / (width * DRAG_STEP) : 0;
+    const to = Math.round(position + Math.max(-5, Math.min(5, velocity * 150)));
+    // Leaves the hand at the speed it had.
+    const match = (to - position) / velocity;
+    follow(to, match > 0 ? Math.max(FOLLOW_MS, Math.min(220, match)) : FOLLOW_MS);
   }
 
   root.addEventListener('pointerup', release);
@@ -326,13 +404,23 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
         return;
       }
       e.preventDefault();
+      const notch = e.deltaMode !== 0 || (Math.abs(delta) >= NOTCH.pixels && now - wheeledAt > NOTCH.apart);
       wheeledAt = now;
-      hold();
-      position += Math.max(-1, Math.min(1, delta / 200));
-      layout();
-      // On to the next card in the direction of travel, unless it has barely left this one.
-      const target = delta > 0 ? Math.ceil(position - 0.15) : Math.floor(position + 0.15);
-      wheelTimer = setTimeout(() => glideTo(target), WHEEL_REST_MS);
+      clearTimeout(wheelTimer);
+      wheelTimer = 0;
+      const from = goal ?? position;
+      // No further ahead of the posters than this.
+      const near = (to) => Math.max(Math.round(position) - 5, Math.min(Math.round(position) + 5, to));
+      if (notch) {
+        follow(near(delta > 0 ? Math.floor(from + 0.001) + 1 : Math.ceil(from - 0.001) - 1));
+        return;
+      }
+      follow(near(from + Math.max(-1, Math.min(1, delta / 200))), TRACK_MS);
+      wheelTimer = setTimeout(() => {
+        wheelTimer = 0;
+        // On to the next card in the direction of travel, unless it has barely left this one.
+        follow(delta > 0 ? Math.ceil(goal - 0.15) : Math.floor(goal + 0.15));
+      }, WHEEL_REST_MS);
     },
     { passive: false }
   );
@@ -342,19 +430,19 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       if (films.length < 2) return;
-      const target = (aim ?? Math.round(position)) + (e.key === 'ArrowRight' ? 1 : -1);
-      onTurn(cards[mod(target, cards.length)].film);
-      glideTo(target);
+      const target = Math.round(goal ?? position) + (e.key === 'ArrowRight' ? 1 : -1);
+      onTurn(films[mod(target, films.length)]);
+      follow(target);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (!e.repeat) open(mod(aim ?? Math.round(position), cards.length));
+      if (!e.repeat) open(Math.round(goal ?? position) - position);
     }
   });
 
   root.addEventListener('click', (e) => {
     const node = e.target.closest('.card');
-    const index = cards.findIndex((card) => card.node === node);
-    if (!dragged && index >= 0) open(index);
+    const card = [...cards.values()].find((c) => c.node === node);
+    if (!dragged && card) open(card.at - position);
     dragged = false;
   });
 
@@ -387,50 +475,43 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   function endMorph() {
     clearTimeout(morph);
     root.classList.remove('is-morphing');
-    leaving.forEach((card) => card.node.remove());
+    const shown = new Set(cards.values());
+    leaving.forEach((card) => shown.has(card) || card.node.remove());
     leaving = [];
   }
 
   /**
-   * Takes the reel from the cards it has to ones for `next`. A film on both keeps its card, poster
+   * Takes the reel from the films it has to `next`. A film in view on both keeps its card, poster
    * and all, and slides to its new place; the rest fade out or in.
    */
   function change(next) {
     endMorph();
-    const wanted = new Map(next.map((film) => [film.id, film]));
-    const kept = [];
-    cards.forEach((card, i) => {
-      if (wanted.delete(card.film.id)) kept.push({ card, from: offsetOf(i, cards.length) });
-      else leaving.push(card);
-    });
-    kept.sort((a, b) => a.from - b.from);
-
-    // Kept cards stay in order round the one nearest the middle, so they don't cross each other.
-    const nearest = kept.reduce((best, k) => (Math.abs(k.from) < Math.abs(best.from) ? k : best), kept[0]);
-    const at = kept.indexOf(nearest);
-    const added = [...wanted.values()].map(createCard);
-    cards = [
-      ...kept.slice(at).map((k) => k.card),
-      ...added,
-      ...kept.slice(0, Math.max(0, at)).map((k) => k.card),
-    ];
+    const was = new Map([...cards.values()].map((card) => [card, card.at - position]));
+    const places = new Map(next.map((film, i) => [film.id, i]));
+    // The list starts from the film nearest the middle that is staying, which holds its ground.
+    const [nearest] = [...was]
+      .filter(([card]) => places.has(card.film.id))
+      .sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]));
+    const at = nearest ? places.get(nearest[0].film.id) : 0;
+    films = [...next.slice(at), ...next.slice(0, at)];
     position = 0;
 
-    // One that has to change sides would fly across the others, so it arrives like a new one.
-    const jumped = kept.filter(({ card, from }) => {
-      const to = offsetOf(cards.indexOf(card), cards.length);
-      return from * to < 0 && Math.abs(to - from) > 2;
-    });
-    const arriving = [...added, ...jumped.map((k) => k.card)];
-
-    const before = new Map(cards.map((card) => [card, card.node.style.cssText]));
+    const before = new Map([...was.keys()].map((card) => [card, card.node.style.cssText]));
+    cards = new Map();
     layout(); // Works out where everything ends up.
-    for (const card of cards) {
+    const shown = [...cards.values()];
+    leaving = [...was.keys()].filter((card) => !shown.includes(card));
+    // One that has to change sides would fly across the others, so it arrives like a new one.
+    const arriving = shown.filter((card) => {
+      if (!was.has(card)) return true;
+      const from = was.get(card);
+      return from * card.at < 0 && Math.abs(card.at - from) > 2;
+    });
+    for (const card of shown) {
       if (arriving.includes(card)) card.node.style.opacity = 0;
       else card.node.style.cssText = before.get(card);
       card.level = null;
     }
-    root.append(...added.map((card) => card.node));
     void root.offsetWidth; // The starting places have to be taken in before anything moves.
 
     root.classList.add('is-morphing');
@@ -444,34 +525,34 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
 
   /* ---------- what the page calls ---------- */
 
-  function render(candidates) {
+  function render(next) {
     letGo();
     cancelAnimationFrame(frame);
     clearTimeout(timer);
-    films = candidates;
+    stand = null;
     spread = 0;
     parted = false;
-    idle = films.length > 0;
+    idle = next.length > 0;
     root.classList.toggle('is-empty', !idle);
-    root.classList.toggle('is-single', films.length < 2);
+    root.classList.toggle('is-single', next.length < 2);
     root.tabIndex = idle ? 0 : -1;
 
-    if (cards.length > 0 && !prefersReducedMotion()) {
-      change(films);
+    if (cards.size > 0 && !prefersReducedMotion()) {
+      change(next);
       if (idle) settled();
       return;
     }
+    const front = cards.size > 0 ? next.indexOf(middle()?.film) : 0;
     endMorph();
-    position = 0;
-    cards = films.map(createCard);
-    root.replaceChildren(...cards.map((card) => card.node));
+    films = next;
+    position = Math.max(0, front);
+    cards = new Map();
+    root.replaceChildren();
     if (!idle) return;
 
+    layout();
     settled();
-    if (prefersReducedMotion()) {
-      layout();
-      return;
-    }
+    if (prefersReducedMotion()) return;
     animate(ENTER_MS, (t) => {
       spread = 1 - easeOut(t);
     }).then(rest);
@@ -493,46 +574,67 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     spread = 0;
     layout();
 
-    // Drawn from the cards, not `films`: a change of films leaves the two in different orders.
-    const index = Math.floor(Math.random() * cards.length);
-    const winner = cards[index].film;
+    const count = films.length;
+    const index = Math.floor(Math.random() * count);
+    const winner = films[index];
     onChosen(winner);
 
+    let end = index;
     // A lone poster has nothing to spin past.
-    if (cards.length > 1 && !prefersReducedMotion()) {
-      const loading = cards.map((card) => card.img.decode().catch(() => {}));
-      await Promise.race([Promise.all(loading), wait(PATIENCE_MS)]);
-
+    if (count > 1 && !prefersReducedMotion()) {
       const from = position;
-      let travel = mod(index - from, cards.length);
-      while (travel < MIN_TRAVEL) travel += cards.length;
-      sharpen(cards[index]);
+      let travel;
+      if (count > LONG) {
+        end = Math.round(from) + MIN_TRAVEL;
+        // Further if the winner's own card would be in view there: it changes places afterwards.
+        const apart = Math.abs(mod(index - end + count / 2, count) - count / 2);
+        if (apart > 0 && apart <= WINDOW / 2 + 1) end += WINDOW + 2;
+        travel = end - from;
+        end = mod(end, count);
+        stand = { place: end, film: winner };
+      } else {
+        travel = mod(index - from, count);
+        while (travel < MIN_TRAVEL) travel += count;
+      }
+      // The posters that will pass.
+      const passing = [];
+      for (let at = Math.round(from); at <= from + travel + WINDOW / 2; at += 1) {
+        passing.push(cardFor(filmAt(mod(at, count))).img.decode().catch(() => {}));
+      }
+      await Promise.race([Promise.all(passing), wait(PATIENCE_MS)]);
+
+      sharpen(cardFor(winner));
       await animate(SPIN_MS, (t) => {
         position = from + spinAt(t, travel);
       });
     }
-    position = index;
+    if (stand) {
+      // The winner and the film whose place it took swap, well out of view of each other.
+      [films[index], films[end]] = [films[end], films[index]];
+      stand = null;
+    }
+    position = end;
     layout();
     settled();
     return winner;
   }
 
-  /** Brings card `index` to the middle, the short way round, and hands its film to the page. */
-  async function open(index) {
+  /** Brings the card `travel` cards from the middle to it, and hands its film to the page. */
+  async function open(travel) {
     if (!idle) return;
     idle = false;
     letGo();
     hold();
     const from = position;
-    const travel = offsetOf(index, cards.length);
-    const { film } = cards[index];
-    sharpen(cards[index]);
+    const end = Math.round(from + travel);
+    const film = films[mod(end, films.length)];
+    sharpen(cardFor(film));
     if (Math.abs(travel) > 0.01 && !prefersReducedMotion()) {
       await animate(250 + 90 * Math.min(4, Math.abs(travel)), (t) => {
-        position = from + travel * easeInOut(t);
+        position = from + (end - from) * easeInOut(t);
       });
     }
-    position = index;
+    position = mod(end, films.length);
     layout();
     settled();
     onOpen(film);

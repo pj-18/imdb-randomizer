@@ -14,7 +14,7 @@ import {
   isPersistent,
 } from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
-import { createReel, prefersReducedMotion, sampleCandidates } from './reel.js';
+import { createReel, prefersReducedMotion, shuffle } from './reel.js';
 import { createChart } from './chart.js';
 import { createScene } from './scene.js';
 import { starRow } from './stars.js';
@@ -70,7 +70,7 @@ const state = {
   pick: null,
   spinning: false,
   candidates: [],
-  /** The films on the reel haven't been spun yet and are still a fair sample of the pool. */
+  /** The films on the reel are the pool as it now stands, and nothing has been picked from them. */
   fresh: false,
   showAll: false,
 };
@@ -471,12 +471,12 @@ function render() {
 
 /* ---------- reel ---------- */
 
-/** A random number per film, deciding which are on the reel. Drawn afresh for each new spin. */
+/** A random number per film, deciding its place round the reel. */
 const luck = new Map();
 
 function refreshCandidates() {
   const pool = spinnablePool(state.movies, state.filters, state.watched);
-  state.candidates = sampleCandidates(pool, luck);
+  state.candidates = shuffle(pool, luck);
   state.fresh = true;
   scene.clear();
   reel.render(state.candidates);
@@ -485,12 +485,8 @@ function refreshCandidates() {
 async function onSpin() {
   if (state.spinning) return;
 
-  // Re-sample now rather than after the previous result, so the result stays put until it is
-  // done with. The first spin keeps the films already showing.
-  if (!state.fresh) {
-    luck.clear();
-    refreshCandidates();
-  }
+  // Refill now rather than after the previous result, so the result stays put until it is done with.
+  if (!state.fresh) refreshCandidates();
   state.pick = null;
   if (state.candidates.length === 0) {
     render();
