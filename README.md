@@ -133,7 +133,7 @@ Add `-- --ui` to step through them.
   the workflow's summary.
 - `SITE_URL=https://nextwatch.urstrulypj.in/ npm run test:chrome` tests the live site.
 
-The **Test in Chrome and Safari** workflow runs all of it on every pull request. A run keeps its report under
+The **Tests** workflow runs all of it on every pull request. A run keeps its report under
 **Artifacts** on its page, with a screenshot of each failure and a recording of the second try. To stop a
 pull request being merged while tests fail, add its three jobs as required status checks to the ruleset for
 `main` (**Settings → Rules → Rulesets**).
