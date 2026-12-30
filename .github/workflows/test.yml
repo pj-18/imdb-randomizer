@@ -40,6 +40,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Get the film list from the data branch
+        run: npm run data:pull
+
       - name: Install Playwright
         run: npm ci
 
@@ -73,6 +76,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      - name: Get the film list from the data branch
+        run: npm run data:pull
 
       - name: Install Playwright
         run: npm ci

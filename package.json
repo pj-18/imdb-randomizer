@@ -6,6 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "data:pull": "git fetch --quiet origin data && git show FETCH_HEAD:movies.json > movies.json",
+    "site": "node scripts/build-site.mjs",
     "test": "playwright test",
     "test:chrome": "playwright test --project=desktop-chrome --project=mobile-chrome",
     "test:safari": "playwright test --project=desktop-safari --project=mobile-safari",

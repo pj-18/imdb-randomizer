@@ -1,85 +1,87 @@
 name: Refresh film list (daily)
 
+# Reads the Letterboxd diary, keeps the new top 250 on the data branch, and redeploys the site. Nothing is
+# committed to main.
 on:
   schedule:
     # Daily at 00:00 UTC, an hour after urstrulypj refreshes the film diary this reads
     - cron: '0 0 * * *'
 
-  # Allow manual triggering via Actions tab (useful for testing)
+  # Actions tab → this workflow → Run workflow does the same on demand
   workflow_dispatch:
 
-# Restrict token permissions to minimum required: push to repository
 permissions:
-  contents: write
+  contents: write # commit to the data branch
+  actions: write # start the deploy
+
+# Two runs at once would push over each other.
+concurrency:
+  group: refresh-movies
+  cancel-in-progress: false
 
 jobs:
   refresh-movies:
     name: Update film list
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      # Step 1: Clone repository, checking out main branch
-      # (Important: don't default to feature branch)
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
-      # Step 2: Set up Node.js 18+ environment
-      # Script uses native fetch API (Node 18+) and built-in modules only
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Get the saved list
+        uses: actions/checkout@v7
         with:
-          node-version: '18'
+          ref: data
+          path: stored
 
-      # Step 3: Configure git user for commits
-      # GitHub Actions bot account creates clear audit trail
-      - name: Set the commit author
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
 
-      # Step 4: Run the fetch script
-      # Reads the Letterboxd diary and looks up films that are new to the list
-      # Script validates exactly 250 entries; exits 1 on any error
-      # Outputs go to stdout/stderr for workflow logs
+      # Only looks up films that are new to the list, and keeps the ids of the rest. Stops, leaving the
+      # saved list alone, unless it ends up with 250 complete films. Uses nothing but Node itself.
       - name: Fetch the top 250 from Letterboxd
-        run: node scripts/fetch-top250.mjs
+        run: node scripts/fetch-top250.mjs --out stored/movies.json
 
-      # Step 5: Detect if movies.json changed
-      # Uses git diff --quiet: exit 0 if no changes, 1 if changes detected
-      # Captures result in step output for conditional downstream steps
       - name: Check for changes
         id: changes
+        working-directory: stored
         run: |
           if git diff --quiet movies.json; then
             echo "changed=false" >> $GITHUB_OUTPUT
-            echo "✓ Dataset is unchanged (no commit needed)"
+            echo "✓ The list is unchanged (no commit needed)"
           else
             echo "changed=true" >> $GITHUB_OUTPUT
-            echo "✓ Dataset updated, details:"
+            echo "✓ The list has changed:"
             git diff --stat movies.json
           fi
 
-      # Step 6: Commit changes (only if movies.json changed)
-      # Conditional execution prevents empty commits
       - name: Commit the new list
         if: steps.changes.outputs.changed == 'true'
+        working-directory: stored
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add movies.json
-          git commit -m "Refresh film list
+          git commit -m "Refresh film list"
 
-          Automated daily refresh via GitHub Actions"
-
-      # Step 7: Push to main
-      # Only runs if commit succeeded (previous step ran)
-      # Uses default GITHUB_TOKEN with repository scope
-      - name: Push it
+      - name: Push it to the data branch
         if: steps.changes.outputs.changed == 'true'
+        working-directory: stored
         run: git push
 
-      # Step 8: Provide workflow summary (visible in Actions UI)
-      # Always runs, even if other steps fail, to document outcome
+      # A push made by a workflow doesn't start another one, so ask for it.
+      - name: Start the deploy
+        if: steps.changes.outputs.changed == 'true'
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f title="Publish refreshed film list"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Always runs, so that the run's page says how it went
       - name: Write the summary
         if: always()
         run: |
@@ -88,13 +90,13 @@ jobs:
           if [ "${{ job.status }}" != "success" ]; then
             echo "❌ **Refresh Did Not Finish (${{ job.status }})**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "See the log of the step that stopped. The site keeps the last list pushed to main." >> $GITHUB_STEP_SUMMARY
+            echo "See the log of the step that stopped. The live site stays as it is." >> $GITHUB_STEP_SUMMARY
           elif [ "${{ steps.changes.outputs.changed }}" = "true" ]; then
-            echo "✅ **Dataset Updated and Pushed**" >> $GITHUB_STEP_SUMMARY
+            echo "✅ **Film List Updated and Pushed**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "The Letterboxd top 250 dataset has been refreshed and committed to main." >> $GITHUB_STEP_SUMMARY
+            echo "The new top 250 is on the data branch, and a deploy has been started to publish it." >> $GITHUB_STEP_SUMMARY
           else
             echo "ℹ️ **No Changes**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "The Letterboxd top 250 dataset hasn't changed since the last run." >> $GITHUB_STEP_SUMMARY
+            echo "The top 250 hasn't changed since the last run." >> $GITHUB_STEP_SUMMARY
           fi
