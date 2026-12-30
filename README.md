@@ -6,17 +6,30 @@ no API key.
 
 ## Enabling GitHub Pages
 
-The site is plain static files at the repository root, so Pages serves it as-is:
+The site is plain static files: the code on `main`, and the film list on the [`data` branch](#the-data-branch).
+The **Deploy site to GitHub Pages** workflow puts the two together on every push to `main`, and whenever the
+list changes. It needs one setting:
 
-**Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)` → Save.**
+**Settings → Pages → Build and deployment → Source: GitHub Actions.**
+
+If a deploy fails, the live site stays as it is.
 
 The live site is `https://nextwatch.urstrulypj.in/`. That address comes from **Settings → Pages →
 Custom domain**, plus a DNS `CNAME` record pointing `nextwatch` to `pj-18.github.io`. All paths are
-relative, so the site also works under a project subpath without configuration. To preview before
-merging, point Pages at the feature branch instead.
+relative, so the site also works under a project subpath without configuration.
 
-`.nojekyll` is committed so GitHub serves the files verbatim instead of running them through
-Jekyll.
+`CNAME` and `.nojekyll` are only read if the source is ever set back to **Deploy from a branch**.
+
+### Running it locally
+
+```bash
+npm run data:pull
+npm run site
+```
+
+The first gets `movies.json` from the `data` branch. The second collects the published files into `_site/`,
+which any static file server can serve. A new file the site needs has to be added to
+`scripts/build-site.mjs`, or it won't be published.
 
 ## How it works
 
@@ -32,13 +45,14 @@ Jekyll.
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
 | `js/filters.js` | Genre, decade and language filtering |
-| `movies.json` | The top 250 dataset (committed) |
+| `movies.json` | The top 250 dataset (on the `data` branch, not here) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
+| `scripts/build-site.mjs` | Collects the files to publish into `_site/` |
 | `tests/` | Browser tests, and tests of the daily refresh |
 | `fonts/` | Archivo, self-hosted (SIL Open Font License) |
 
 Everything is native ES modules — there is nothing to install, bundle, or compile. `package.json` is only
-for the tests.
+for the tests and a few commands.
 
 ### The look
 
@@ -96,10 +110,11 @@ The tests use [Playwright](https://playwright.dev). Install once, then run them:
 ```bash
 npm install
 npx playwright install chromium webkit
+npm run data:pull
 npm test
 ```
 
-They run in Chrome and Safari, at desktop and phone size. "Safari" is Playwright's build of WebKit, the
+They run on the files that would be published (`_site/`), in Chrome and Safari, at desktop and phone size. "Safari" is Playwright's build of WebKit, the
 engine Safari uses, not Safari itself. `npm run test:chrome`, `test:safari` and `test:refresh` run one part.
 Add `-- --ui` to step through them.
 
@@ -118,15 +133,26 @@ pull request being merged while tests fail, add its three jobs as required statu
 ## Refreshing the data
 
 ```bash
+npm run data:pull
 node scripts/fetch-top250.mjs
 ```
 
-Writes `movies.json`, and fails without touching it if the result isn't 250 complete entries.
+This only updates your own copy; the workflow below updates the site's. It writes `movies.json`, and fails without touching it if the result isn't 250 complete entries.
 Options: `--source <url>`, `--out <path>`, `--refresh` (look every film up again instead of reusing
 saved details).
 
-The **Refresh film list (daily)** workflow runs it daily at 00:00 UTC and commits only if the list
-changed. It needs no secrets.
+The **Refresh film list (daily)** workflow runs it daily at 00:00 UTC. If the list changed, it commits it to the
+`data` branch and starts a deploy. It needs no secrets.
+
+### The `data` branch
+
+It holds `movies.json` and nothing else, so the daily commits stay out of `main`'s history.
+
+- Don't delete it or merge it into `main`.
+- To undo a bad refresh, revert its commit there, then run **Deploy site to GitHub Pages** from the Actions tab.
+  The next refresh reads the diary again, so fix the cause too.
+- `movies.json` also remembers each film's id, which visitors' watched marks are saved under. Always refresh
+  it, never start it afresh.
 
 ### Where the data comes from
 

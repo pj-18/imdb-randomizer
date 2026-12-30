@@ -1,4 +1,4 @@
-/** The film list under test. SITE_ROOT points at another copy of the site. */
+/** The repo under test, and its film list. SITE_ROOT points at another checkout. */
 
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

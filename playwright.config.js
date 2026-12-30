@@ -3,8 +3,11 @@ import { defineConfig, devices } from '@playwright/test';
 const ci = Boolean(process.env.CI);
 const PORT = 4321;
 
-/** Another copy of the site to test instead, such as the live one: SITE_URL=https://… npm test */
-const { SITE_URL } = process.env;
+/**
+ * Another copy of the site to test instead: a live one (SITE_URL=https://… npm test), or an older checkout
+ * (SITE_ROOT=… npm test). Without either it is the files that would be deployed.
+ */
+const { SITE_URL, SITE_ROOT } = process.env;
 
 const REFRESH = /refresh\.spec\.js/;
 const browser = (name, device) => ({ name, testIgnore: REFRESH, use: devices[device] });
@@ -35,7 +38,7 @@ export default defineConfig({
   webServer: SITE_URL
     ? undefined
     : {
-        command: `node tests/server.js ${PORT}`,
+        command: `${SITE_ROOT ? '' : 'npm run site && '}node tests/server.js ${PORT} ${SITE_ROOT ?? '_site'}`,
         url: `http://localhost:${PORT}/`,
         reuseExistingServer: false,
       },

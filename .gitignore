@@ -1,3 +1,9 @@
 node_modules/
 test-results/
 playwright-report/
+
+# Collected by npm run site
+_site/
+
+# Kept on the data branch: npm run data:pull
+/movies.json

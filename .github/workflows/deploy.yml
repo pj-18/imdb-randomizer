@@ -1,0 +1,58 @@
+name: Deploy site to GitHub Pages
+# One started by the refresh says so. Empty means GitHub's own title: the commit's, for a push.
+run-name: ${{ inputs.title }}
+
+# The code comes from main and the film list from the data branch. Every push to main deploys, and so does
+# a refresh that changed the list (refresh-movies.yml).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      title:
+        description: 'What to call this run'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One at a time. A deploy under way is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # If it can't be read this stops here, and the live site stays as it is.
+      - name: Get the film list from the data branch
+        run: npm run data:pull
+
+      - name: Collect the site's files
+        run: npm run site
+
+      - name: Upload them
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
