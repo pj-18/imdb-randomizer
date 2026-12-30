@@ -26,6 +26,7 @@ export async function loadMovies() {
     ...m,
     language: LANGUAGE_NAMES[m.language] ?? m.language,
     decade: decadeOf(m.year),
+    stars: `${m.rating}★`,
   }));
 }
 
@@ -41,6 +42,13 @@ export function allGenres(movies) {
 export function allLanguages(movies) {
   return [...new Set(movies.map((m) => m.language).filter(Boolean))].sort(
     (a, b) => (a === NO_DIALOGUE) - (b === NO_DIALOGUE) || a.localeCompare(b)
+  );
+}
+
+/** PJ's ratings present in the data, highest first. */
+export function allRatings(movies) {
+  return [...new Set(movies.map((m) => m.stars))].sort(
+    (a, b) => Number.parseFloat(b) - Number.parseFloat(a)
   );
 }
 

@@ -759,15 +759,55 @@ body:has([data-stage='spinning']) .grain {
   border-radius: 999px;
 }
 
-/* phones: the filters and the spin button in one row, the button at the thumb's end */
+.controls__pair {
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* no room for "Clear filters" beside two filters: it shares the status line's row instead */
+@media (max-width: 63.99rem) {
+  .controls__end {
+    display: contents;
+  }
+
+  .controls__filters {
+    grid-area: 1 / 1;
+  }
+
+  .spin {
+    grid-area: 1 / 2;
+    min-width: 8rem;
+  }
+
+  .controls__pair {
+    grid-area: 1 / 3;
+  }
+
+  /* adds no height: nothing moves when it shows */
+  .controls__status,
+  .controls__clear {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .controls__clear {
+    /* above the status line, whose box reaches under it */
+    position: relative;
+    justify-self: end;
+    align-self: center;
+    margin-block: -0.4rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* phones: two filters each side of the spin button, all in one row */
 @media (max-width: 47.99rem) {
   .controls {
-    --spin-width: 5.75rem;
+    --spin-width: 6rem;
     position: sticky;
     bottom: 0;
-    /* each filter as wide as its words, sharing what is left; the button's width is set, so it
-       doesn't change size with what is chosen */
-    grid-template-columns: repeat(3, minmax(0, auto)) var(--spin-width);
+    /* equal sides keep the button in the middle whatever is chosen */
+    grid-template-columns: minmax(0, 1fr) var(--spin-width) minmax(0, 1fr);
     column-gap: 0.4rem;
   }
 
@@ -782,41 +822,46 @@ body:has([data-stage='spinning']) .grain {
     pointer-events: none;
   }
 
-  /* their buttons take their own places in the grid */
   .controls__filters,
-  .controls__end {
-    display: contents;
+  .controls__pair {
+    gap: 0.3rem;
   }
 
   .controls .chip--open {
-    grid-row: 1;
+    position: relative;
+    flex: 1 1 auto;
     gap: 0.4em;
     padding: 0 0.6rem;
     font-size: 0.875rem;
   }
 
+  /* a year or a rating is short: a long genre or language is what gets cut */
+  #decade-open,
+  #rating-open {
+    flex-shrink: 0;
+  }
+
+  /* how many are chosen */
+  .chip__count {
+    position: absolute;
+    top: -0.45rem;
+    right: -0.1rem;
+    min-width: 1.1rem;
+    border-radius: 999px;
+    background: var(--amber);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.1rem;
+    text-align: center;
+  }
+
   .spin {
-    grid-area: 1 / 4;
     min-width: 0;
     min-height: 44px;
     padding: 0;
     font-size: 1.2rem;
     white-space: nowrap;
-  }
-
-  /* "Clear filters" shares the status line's row, and adds no height: nothing moves when it shows */
-  .controls__status,
-  .controls__clear {
-    grid-area: 2 / 1 / auto / -1;
-  }
-
-  .controls__clear {
-    /* above the status line, whose box reaches under it */
-    position: relative;
-    justify-self: end;
-    align-self: center;
-    margin-block: -0.4rem;
-    font-size: 0.875rem;
   }
 
   .controls:has(.controls__clear:not([hidden])) .controls__status {
@@ -825,12 +870,14 @@ body:has([data-stage='spinning']) .grain {
   }
 }
 
-/* too narrow for "Any" */
-@media (max-width: 29.99rem) {
-  .controls .chip--open {
-    gap: 0.35em;
-    padding: 0 0.55rem;
-    font-size: 0.8125rem;
+/* too narrow for "Any", "again" and the arrows */
+@media (max-width: 41.24rem) {
+  .controls {
+    --spin-width: 4.75rem;
+  }
+
+  .spin__again {
+    display: none;
   }
 
   .chip__any {
@@ -840,31 +887,48 @@ body:has([data-stage='spinning']) .grain {
   .chip__kind {
     text-transform: capitalize;
   }
+
+  .controls .chip--open {
+    padding: 0 0.35rem;
+    font-size: 0.8125rem;
+  }
+
+  .controls .chip--open::after {
+    content: none;
+  }
 }
 
-/* under 390px the button just says "Spin" */
 @media (max-width: 24.36rem) {
   .controls {
-    --spin-width: 4rem;
-  }
-
-  .spin__again {
-    display: none;
-  }
-}
-
-/* the narrowest phones: a chosen filter gives up its arrow for the words, its amber edge says enough */
-@media (max-width: 22.49rem) {
-  .controls {
-    column-gap: 0.25rem;
+    --spin-width: 3.75rem;
   }
 
   .controls .chip--open {
-    padding: 0 0.45rem;
+    padding: 0 0.25rem;
+    font-size: 0.75rem;
   }
 
-  .controls .chip--open.is-set::after {
-    content: none;
+}
+
+/* the narrowest phones */
+@media (max-width: 22.49rem) {
+  .controls {
+    --spin-width: 3.25rem;
+    column-gap: 0.25rem;
+  }
+
+  .controls__filters,
+  .controls__pair {
+    gap: 0.2rem;
+  }
+
+  .controls .chip--open {
+    padding: 0 0.2rem;
+    font-size: 0.6875rem;
+  }
+
+  .spin {
+    font-size: 1.1rem;
   }
 }
 

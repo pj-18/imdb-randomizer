@@ -1,7 +1,7 @@
 import { decadeOf } from '../js/data.js';
-import { test, expect, movies, open, spin, spinAndLand, stage } from './site.js';
+import { test, expect, movies, open, spin, spinAndLand, stage, status } from './site.js';
 
-// A phone has the three filters and the spin button in one row.
+// A phone has the spin button in the middle of one row, with two filters each side.
 
 const PHONES = [
   [320, 568],
@@ -11,7 +11,7 @@ const PHONES = [
   [667, 375],
 ];
 
-const BUTTONS = ['#genre-open', '#decade-open', '#language-open', '#spin'];
+const BUTTONS = ['#genre-open', '#decade-open', '#spin', '#language-open', '#rating-open'];
 
 /** Two of the films' values for this, so that the filters chosen still match some film. */
 const two = (values) => [...new Set(values)].slice(0, 2);
@@ -56,11 +56,14 @@ async function expectOneRow(page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(overflow, 'sideways overflow in px').toBeLessThanOrEqual(0);
+  // The button is in the middle of the screen.
+  const middle = boxes[2].x + boxes[2].width / 2;
+  expect(middle, 'spin button in the middle').toBeCloseTo(page.viewportSize().width / 2, 0);
   return boxes;
 }
 
 for (const [width, height] of PHONES) {
-  test(`the filters and the spin button share a row at ${width}x${height}`, async ({ page }) => {
+  test(`the spin button sits between the filters at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
     const before = await expectOneRow(page);
@@ -68,13 +71,14 @@ for (const [width, height] of PHONES) {
     await choose(page, 'genre', film.genres.slice(0, 2));
     await choose(page, 'decade', [decadeOf(film.year)]);
     await choose(page, 'language', two([film.language, other.language]));
-    await expect(page.locator('#genre-open')).toHaveText('2 genres');
-    await expect(page.locator('#language-open')).toHaveText('2 languages');
+    await choose(page, 'rating', [`${film.rating}★`, `${other.rating === film.rating ? 4.5 : other.rating}★`]);
+    await expect(page.locator('#genre-open .chip__count')).toHaveText('2');
+    await expect(page.locator('#language-open .chip__count')).toHaveText('2');
     const after = await expectOneRow(page);
 
     // Choosing moves nothing under the thumb, though "Clear filters" has appeared.
-    expect(after.at(-1).y).toBeCloseTo(before.at(-1).y, 0);
-    expect(after.at(-1).width).toBeCloseTo(before.at(-1).width, 0);
+    expect(after[2].x).toBeCloseTo(before[2].x, 0);
+    expect(after[2].y).toBeCloseTo(before[2].y, 0);
     await page.locator('#clear-filters').click();
     await expect(page.locator('#genre-open')).toHaveText('Any genre');
 
@@ -91,9 +95,19 @@ test('the filters name their choices again when a phone turns into a wide screen
   await open(page);
   const genres = film.genres.slice(0, 2);
   await choose(page, 'genre', genres);
-  await expect(page.locator('#genre-open')).toHaveText('2 genres');
+  await expect(page.locator('#genre-open .chip__count')).toHaveText('2');
 
   await page.setViewportSize({ width: 1024, height: 768 });
   for (const genre of genres) await expect(page.locator('#genre-open')).toContainText(genre);
   await expect(stage(page)).toHaveAttribute('data-stage', 'idle');
+});
+
+test('the rating filter limits what a spin can land on', async ({ page }) => {
+  const fives = movies.filter((m) => m.rating === 5);
+  await open(page);
+  await choose(page, 'rating', ['5★']);
+  await expect(status(page)).toHaveText(`${fives.length} films left to pick from.`);
+  await spinAndLand(page);
+  const title = await page.locator('#result-title').textContent();
+  expect(fives.map((m) => m.title)).toContain(title);
 });
