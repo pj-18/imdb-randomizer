@@ -1186,8 +1186,9 @@ summary.review__heading {
   margin-bottom: 1.2rem;
 }
 
-/* on wide screens the count and the ruler are laid out by the controls' own grid */
-@media (min-width: 40rem) {
+/* On wide screens the count and the ruler are laid out by the controls' own grid. Not below 48rem,
+   where the controls stick to the bottom and the ruler would push them up over the pick. */
+@media (min-width: 48rem) {
   .progress {
     display: contents;
   }
