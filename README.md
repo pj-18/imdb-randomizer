@@ -34,9 +34,11 @@ Jekyll.
 | `js/filters.js` | Genre, decade and language filtering |
 | `movies.json` | The top 250 dataset (committed) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
+| `tests/` | Browser tests, and tests of the daily refresh |
 | `fonts/` | Archivo, self-hosted (SIL Open Font License) |
 
-Everything is native ES modules — there is nothing to install, bundle, or compile.
+Everything is native ES modules — there is nothing to install, bundle, or compile. `package.json` is only
+for the tests.
 
 ### The look
 
@@ -87,6 +89,32 @@ goes straight to the result.
 
 Grouped by rating, with bigger posters for better ratings. The groups are `TIERS` in `js/app.js`.
 
+## Tests
+
+The tests use [Playwright](https://playwright.dev). Install once, then run them:
+
+```bash
+npm install
+npx playwright install chromium webkit
+npm test
+```
+
+They run in Chrome and Safari, at desktop and phone size. "Safari" is Playwright's build of WebKit, the
+engine Safari uses, not Safari itself. `npm run test:chrome`, `test:safari` and `test:refresh` run one part.
+Add `-- --ui` to step through them.
+
+- Nothing outside the site is contacted: Letterboxd's images are a single pixel. A test also fails if a
+  page logs an error.
+- The list changes daily, so tests read films from `movies.json` and never name one.
+- `tests/refresh.spec.js` runs the refresh script against made-up Letterboxd pages, and the script behind
+  the workflow's summary.
+- `SITE_URL=https://nextwatch.urstrulypj.in/ npm run test:chrome` tests the live site.
+
+The **Test in Chrome and Safari** workflow runs all of it on every pull request. A run keeps its report under
+**Artifacts** on its page, with a screenshot of each failure and a recording of the second try. To stop a
+pull request being merged while tests fail, add its three jobs as required status checks to the ruleset for
+`main` (**Settings → Rules → Rulesets**).
+
 ## Refreshing the data
 
 ```bash
@@ -97,7 +125,7 @@ Writes `movies.json`, and fails without touching it if the result isn't 250 comp
 Options: `--source <url>`, `--out <path>`, `--refresh` (look every film up again instead of reusing
 saved details).
 
-The **Refresh Movies Dataset** workflow runs it daily at 00:00 UTC and commits only if the list
+The **Refresh film list (daily)** workflow runs it daily at 00:00 UTC and commits only if the list
 changed. It needs no secrets.
 
 ### Where the data comes from

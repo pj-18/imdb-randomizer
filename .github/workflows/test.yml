@@ -1,0 +1,81 @@
+name: Test in Chrome and Safari
+
+# Every pull request, on each push to it. Actions tab → this workflow → Run workflow does the same on
+# demand.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run for the last one.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: ${{ matrix.browser }} (desktop and mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Chrome is on the machine already, so the libraries it needs are too.
+          - browser: Chrome
+            script: test:chrome
+            install: --only-shell chromium
+          - browser: Safari
+            script: test:safari
+            install: --with-deps webkit
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install Playwright
+        run: npm ci
+
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install ${{ matrix.install }}
+
+      - name: Run the tests
+        run: npm run ${{ matrix.script }}
+
+      # Download it from the run's page and open index.html: failures come with a screenshot, and a
+      # recording of the second try.
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
+
+  refresh:
+    name: Refresh scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install Playwright
+        run: npm ci
+
+      - name: Run the tests
+        run: npm run test:refresh

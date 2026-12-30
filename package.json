@@ -1,0 +1,17 @@
+{
+  "name": "nextwatch",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:chrome": "playwright test --project=desktop-chrome --project=mobile-chrome",
+    "test:safari": "playwright test --project=desktop-safari --project=mobile-safari",
+    "test:refresh": "playwright test --project=refresh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

@@ -1,4 +1,4 @@
-name: Refresh Movies Dataset
+name: Refresh film list (daily)
 
 on:
   schedule:
@@ -14,12 +14,13 @@ permissions:
 
 jobs:
   refresh-movies:
+    name: Update film list
     runs-on: ubuntu-latest
 
     steps:
       # Step 1: Clone repository, checking out main branch
       # (Important: don't default to feature branch)
-      - name: Checkout main branch
+      - name: Get the code
         uses: actions/checkout@v4
         with:
           ref: main
@@ -33,7 +34,7 @@ jobs:
 
       # Step 3: Configure git user for commits
       # GitHub Actions bot account creates clear audit trail
-      - name: Configure git user
+      - name: Set the commit author
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -42,13 +43,13 @@ jobs:
       # Reads the Letterboxd diary and looks up films that are new to the list
       # Script validates exactly 250 entries; exits 1 on any error
       # Outputs go to stdout/stderr for workflow logs
-      - name: Fetch Letterboxd top 250 dataset
+      - name: Fetch the top 250 from Letterboxd
         run: node scripts/fetch-top250.mjs
 
       # Step 5: Detect if movies.json changed
       # Uses git diff --quiet: exit 0 if no changes, 1 if changes detected
       # Captures result in step output for conditional downstream steps
-      - name: Detect changes to movies.json
+      - name: Check for changes
         id: changes
         run: |
           if git diff --quiet movies.json; then
@@ -62,28 +63,27 @@ jobs:
 
       # Step 6: Commit changes (only if movies.json changed)
       # Conditional execution prevents empty commits
-      # Commit message follows conventional commits pattern
-      - name: Commit updated dataset
+      - name: Commit the new list
         if: steps.changes.outputs.changed == 'true'
         run: |
           git add movies.json
-          git commit -m "chore: refresh Letterboxd top 250 dataset
+          git commit -m "Refresh film list
 
           Automated daily refresh via GitHub Actions"
 
       # Step 7: Push to main
       # Only runs if commit succeeded (previous step ran)
       # Uses default GITHUB_TOKEN with repository scope
-      - name: Push to main
+      - name: Push it
         if: steps.changes.outputs.changed == 'true'
         run: git push
 
       # Step 8: Provide workflow summary (visible in Actions UI)
       # Always runs, even if other steps fail, to document outcome
-      - name: Add workflow summary
+      - name: Write the summary
         if: always()
         run: |
-          echo "## 🎬 Movies Dataset Refresh" >> $GITHUB_STEP_SUMMARY
+          echo "## 🎬 Film list refresh" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           if [ "${{ job.status }}" != "success" ]; then
             echo "❌ **Refresh Did Not Finish (${{ job.status }})**" >> $GITHUB_STEP_SUMMARY
