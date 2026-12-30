@@ -36,7 +36,8 @@ const dom = {
   resultRating: $('result-rating'),
   resultWatches: $('result-watches'),
   resultYear: $('result-year'),
-  resultMeta: $('result-meta'),
+  resultDirectors: $('result-directors'),
+  resultGenres: $('result-genres'),
   resultPlot: $('result-plot'),
   resultReview: $('result-review'),
   resultWatched: $('result-watched'),
@@ -216,12 +217,12 @@ function renderResult() {
   renderWatches(movie);
   renderReview(movie);
   dom.resultPlot.textContent = movie.plot;
-  dom.resultMeta.textContent = [
-    movie.directors.length ? `Directed by ${movie.directors.join(', ')}.` : '',
-    movie.genres.length ? `${movie.genres.join(', ')}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  dom.resultDirectors.textContent = movie.directors.length
+    ? `Directed by ${movie.directors.join(', ')}`
+    : '';
+  dom.resultDirectors.hidden = !movie.directors.length;
+  dom.resultGenres.textContent = movie.genres.join(', ');
+  dom.resultGenres.hidden = !movie.genres.length;
   dom.resultLink.href = movie.url;
 
   const isWatched = state.watched.has(movie.id);
