@@ -159,7 +159,7 @@ async function lookUp(slug) {
     }
   }
   return {
-    // IMDb ids are what visitors' watched marks are saved under, so they stay the first choice.
+    // Only for a film that is new to the list: after that it keeps the id it has.
     id: html?.match(/imdb\.com\/title\/(tt\d+)/)?.[1] ?? `lb:${slug}`,
     genres: [info.genre ?? []].flat().map(decodeEntities),
     // The first one listed. A film with several is filed under "Primary Language", ahead of the
@@ -185,7 +185,7 @@ async function lookUp(slug) {
 async function detailsFor(films, saved) {
   const details = new Map();
   for (const m of saved) {
-    if (!m.slug || !/^tt\d+$/.test(m.id) || !m.genres?.length) continue;
+    if (!m.slug || !m.id || !m.genres?.length) continue;
     if (m.still === undefined || m.language === undefined) continue;
     const { id, genres, language, directors, actors, plot, still } = m;
     details.set(m.slug, { id, genres, language, directors, actors, plot, still });
@@ -278,7 +278,13 @@ async function main() {
 
   const saved = await readSaved(out);
   const details = await detailsFor(films, refresh ? [] : saved);
-  const movies = films.map((film) => ({ ...details.get(film.slug), ...film }));
+  // Visitors' watched marks are saved under a film's id, so it never changes while the film is on the
+  // list, even if Letterboxd adds, drops or corrects its IMDb link.
+  const ids = new Map(saved.filter((m) => m.slug && m.id).map((m) => [m.slug, m.id]));
+  const movies = films.map((film) => {
+    const found = details.get(film.slug);
+    return { ...found, id: ids.get(film.slug) ?? found.id, ...film };
+  });
   validate(movies);
 
   const ratings = movies.map((m) => m.rating);

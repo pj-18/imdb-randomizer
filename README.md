@@ -60,7 +60,8 @@ change `.scene__shade` or the width of the words.
 
 Stored in `localStorage` under `imdbRandomizer.watched.v1` as a map of film id → timestamp. The key's
 name is from when the list was IMDb's; renaming it would wipe saved progress. A film's id is its IMDb
-id, or `lb:<slug>` if it has none. Keying on that (not a list position) means regenerating `movies.json` can't scramble saved
+id, or `lb:<slug>` if it had none when it joined the list. The refresh never changes it while the film
+stays on the list. Keying on that (not a list position) means regenerating `movies.json` can't scramble saved
 progress. Clearing browser data removes the key and resets the counts to zero. Tabs open at the same
 time follow each other's changes.
 
