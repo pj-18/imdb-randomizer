@@ -11,11 +11,13 @@ const { SITE_URL, SITE_ROOT } = process.env;
 
 const REFRESH = /refresh\.spec\.js/;
 // One pixel per CSS pixel. The devices' own two or three make WebKit, which draws in software here, paint
-// up to nine times as many. No test compares pixels, and layouts and touch are the device's either way.
+// up to nine times as many. No test compares pixels, and layouts and touch are the device's either way. The
+// layout tests alone go back to the device's own density (nativeDensity below), as CSS can depend on it.
 const browser = (name, device) => ({
   name,
   testIgnore: REFRESH,
   use: { ...devices[device], deviceScaleFactor: 1 },
+  metadata: { nativeDensity: devices[device].deviceScaleFactor },
 });
 
 export default defineConfig({
