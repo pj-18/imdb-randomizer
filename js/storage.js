@@ -65,9 +65,13 @@ export function isPersistent() {
   return memoryFallback === null;
 }
 
-/** @returns {Map<string, number>} watched id -> timestamp marked. */
+/** The latest time a Date can hold. */
+const MAX_TIME = 8.64e15;
+
+/** @returns {Map<string, number>} watched id -> timestamp marked, or 0 if the saved one is no use. */
 export function loadWatched() {
-  return new Map(Object.entries(readStore()));
+  const isTime = (ts) => Number.isFinite(ts) && ts > 0 && ts <= MAX_TIME;
+  return new Map(Object.entries(readStore()).map(([id, ts]) => [id, isTime(ts) ? ts : 0]));
 }
 
 export function markWatched(id) {
