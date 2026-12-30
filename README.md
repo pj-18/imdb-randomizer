@@ -31,7 +31,7 @@ Jekyll.
 | `js/stars.js` | Ratings as stars |
 | `js/data.js` | Loads the dataset |
 | `js/storage.js` | `localStorage` persistence |
-| `js/filters.js` | Genre and decade filtering |
+| `js/filters.js` | Genre, decade and language filtering |
 | `movies.json` | The top 250 dataset (committed) |
 | `scripts/fetch-top250.mjs` | Regenerates `movies.json` |
 | `fonts/` | Archivo, self-hosted (SIL Open Font License) |
@@ -102,7 +102,7 @@ changed. It needs no secrets.
 1. **Ratings and reviews**: the full Letterboxd diary that the
    [urstrulypj](https://github.com/pj-18/urstrulypj) repo keeps on its `data` branch. That repo
    refreshes it daily at 23:00 UTC, an hour before this one reads it.
-2. **Genres, directors, cast, plot, still and IMDb id**: each film's public Letterboxd page, as the diary
+2. **Genres, language, directors, cast, plot, still and IMDb id**: each film's public Letterboxd page, as the diary
    doesn't have them. Only films new to the list are looked up.
 
 ### How the 250 are chosen
@@ -112,8 +112,8 @@ rating; ties go to liked films, then the most often logged, then the most recent
 
 ### Why the data is baked in rather than fetched live
 
-The page could read the diary directly, but not the film pages, so there would be no genres to
-filter by. Doing both ahead of time also means one small file to load, and nothing breaks for
+The page could read the diary directly, but not the film pages, so there would be no genres or
+languages to filter by. A film is filed under its primary language only. Doing both ahead of time also means one small file to load, and nothing breaks for
 visitors if Letterboxd is down or changes its pages.
 
 ### Known caveats

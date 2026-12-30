@@ -26,6 +26,11 @@ export function allGenres(movies) {
   return [...new Set(movies.flatMap((m) => m.genres))].sort();
 }
 
+/** Sorted unique language list. A film without one is only there when no language is chosen. */
+export function allLanguages(movies) {
+  return [...new Set(movies.map((m) => m.language).filter(Boolean))].sort();
+}
+
 /** Decades present in the data, newest first. */
 export function allDecades(movies) {
   return [...new Set(movies.map((m) => m.decade))].sort(

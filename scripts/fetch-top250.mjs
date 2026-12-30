@@ -3,7 +3,7 @@
  * Regenerates movies.json — the 250 films PJ rates highest on Letterboxd.
  *
  * The ratings come from the full film diary that the urstrulypj repo keeps on its `data` branch
- * and refreshes daily. The diary has no genres, directors, plot, still or IMDb id, so those are read
+ * and refreshes daily. The diary has no genres, language, directors, plot, still or IMDb id, so those are read
  * from each film's public Letterboxd page. Details already in movies.json are reused: a daily run only
  * looks up films that are new to the list.
  *
@@ -162,6 +162,13 @@ async function lookUp(slug) {
     // IMDb ids are what visitors' watched marks are saved under, so they stay the first choice.
     id: html?.match(/imdb\.com\/title\/(tt\d+)/)?.[1] ?? `lb:${slug}`,
     genres: [info.genre ?? []].flat().map(decodeEntities),
+    // The first one listed. A film with several is filed under "Primary Language", ahead of the
+    // rest it has dialogue in. Empty, not missing, when there is none.
+    language: decodeEntities(
+      html?.match(
+        /<span>(?:Primary )?Languages?<\/span><\/h3>\s*<div class="text-sluglist">\s*<a [^>]*>([^<]+)</
+      )?.[1]
+    ).trim(),
     directors: names(info.director),
     actors: names(info.actor).slice(0, 3),
     plot: decodeEntities(info.description).trim(),
@@ -179,9 +186,9 @@ async function detailsFor(films, saved) {
   const details = new Map();
   for (const m of saved) {
     if (!m.slug || !/^tt\d+$/.test(m.id) || !m.genres?.length) continue;
-    if (m.still === undefined) continue;
-    const { id, genres, directors, actors, plot, still } = m;
-    details.set(m.slug, { id, genres, directors, actors, plot, still });
+    if (m.still === undefined || m.language === undefined) continue;
+    const { id, genres, language, directors, actors, plot, still } = m;
+    details.set(m.slug, { id, genres, language, directors, actors, plot, still });
   }
 
   const todo = films.filter((film) => !details.has(film.slug));
@@ -233,6 +240,7 @@ function warnAboutGaps(movies) {
   const gaps = {
     'IMDb id': (m) => m.id.startsWith('lb:'),
     genres: (m) => !m.genres.length,
+    language: (m) => !m.language,
     directors: (m) => !m.directors.length,
     plot: (m) => !m.plot,
     still: (m) => !m.still,

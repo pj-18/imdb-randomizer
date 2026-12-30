@@ -178,9 +178,40 @@
             </div>
           </div>
           <button class="spin" type="button" id="spin">Spin</button>
-          <button class="more controls__clear" type="button" id="clear-filters" hidden>
-            Clear filters
-          </button>
+          <div class="controls__end">
+            <button
+              class="chip chip--open controls__language"
+              type="button"
+              id="language-open"
+              popovertarget="language-panel"
+            >
+              <span class="chip__text">Any language</span>
+            </button>
+            <div class="panel" id="language-panel" popover role="dialog" aria-label="Language">
+              <ul class="options" id="language-filters"></ul>
+              <div class="panel__foot">
+                <button
+                  class="panel__clear"
+                  type="button"
+                  data-clear="languages"
+                  aria-label="Clear languages"
+                >
+                  Clear
+                </button>
+                <button
+                  class="panel__done"
+                  type="button"
+                  popovertarget="language-panel"
+                  popovertargetaction="hide"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+            <button class="more controls__clear" type="button" id="clear-filters" hidden>
+              Clear filters
+            </button>
+          </div>
           <p class="controls__status" id="status" role="status" aria-live="polite"></p>
           <div class="progress progress--lobby" id="lobby-chart"></div>
         </div>
