@@ -1,4 +1,4 @@
-name: Test in Chrome and Safari
+name: Tests
 
 # Every pull request, on each push to it. Actions tab → this workflow → Run workflow does the same on
 # demand.
@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   browser:
-    name: ${{ matrix.browser }} (desktop and mobile)
+    # Each browser runs at both desktop and mobile sizes.
+    name: ${{ matrix.browser }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -64,7 +65,7 @@ jobs:
           retention-days: 14
 
   refresh:
-    name: Refresh scripts
+    name: Film list refresh
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
