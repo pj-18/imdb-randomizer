@@ -596,6 +596,24 @@ body:has([data-stage='spinning']) .grain {
 .reel {
   position: relative;
   perspective: calc(var(--card, 240px) * 4);
+  /* up and down still scrolls the page; sideways turns the reel */
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.reel:not(.is-single) {
+  cursor: grab;
+}
+
+.card {
+  cursor: pointer;
+}
+
+.reel.is-dragging,
+.reel.is-dragging .card {
+  cursor: grabbing;
 }
 
 .card {

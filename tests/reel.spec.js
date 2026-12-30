@@ -1,0 +1,131 @@
+import { test, expect, movies, open, allWatchedExcept, stage, spinAndLand, press, inList } from './site.js';
+
+const reel = (page) => page.locator('#reel');
+/** The card stacked above all the others. */
+const middle = (page) => page.locator('#reel .card[style*="z-index: 100;"]');
+const middleSrc = async (page) => {
+  const src = await middle(page).locator('img').getAttribute('src');
+  return movies.find((m) => m.thumb === src || m.poster === src)?.id;
+};
+const title = (page) => page.locator('#result-title');
+
+const expectOpen = async (page, id) => {
+  await expect(stage(page)).toHaveAttribute('data-stage', 'landed');
+  await expect(title(page)).toHaveText(movies.find((m) => m.id === id).title);
+};
+
+/** A point on the middle poster. */
+const onPoster = async (page) => {
+  const box = await middle(page).boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+for (const motion of ['reduce', 'no-preference']) {
+  test.describe(`motion: ${motion}`, () => {
+    test.use({ contextOptions: { reducedMotion: motion } });
+
+    test('clicking the middle poster opens its review', async ({ page }) => {
+      await open(page);
+      const id = await middleSrc(page);
+      const { x, y } = await onPoster(page);
+      await page.mouse.click(x, y);
+      await expectOpen(page, id);
+    });
+
+    test('clicking a poster at the side opens that film', async ({ page }) => {
+      await open(page);
+      const before = await middleSrc(page);
+      const side = page.locator('#reel .card[style*="z-index: 98;"]').first();
+      const src = await side.locator('img').getAttribute('src');
+      const id = movies.find((m) => m.thumb === src).id;
+      expect(id).not.toBe(before);
+      // A point on it that no other poster covers. It may hang off the edge of a phone's screen.
+      const point = () =>
+        side.evaluate((card) => {
+          const { left, right, top, height } = card.getBoundingClientRect();
+          const y = top + height / 2;
+          for (let x = Math.max(1, left + 4); x < Math.min(window.innerWidth, right); x += 4) {
+            if (card.contains(document.elementFromPoint(x, y))) return { x, y };
+          }
+          return null;
+        });
+      // Once the posters have finished sliding in.
+      await page.waitForTimeout(motion === 'reduce' ? 0 : 1200);
+      const { x, y } = await point();
+      await page.mouse.click(x, y);
+      await expectOpen(page, id);
+    });
+
+    test('dragging turns the reel and opens nothing', async ({ page }) => {
+      await open(page);
+      const before = await middleSrc(page);
+      const { x, y } = await onPoster(page);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 250, y, { steps: 12 });
+      await page.mouse.up();
+      await expect.poll(() => middleSrc(page)).not.toBe(before);
+      await expect(stage(page)).toHaveAttribute('data-stage', 'idle');
+    });
+
+    test('back to the reel, then spin', async ({ page }) => {
+      await open(page);
+      const id = await middleSrc(page);
+      await press(middle(page).locator('img'));
+      await expectOpen(page, id);
+      await page.locator('#result-close').click();
+      await expect(stage(page)).toHaveAttribute('data-stage', 'idle');
+      await expect(reel(page)).toBeFocused();
+      expect(await middleSrc(page)).toBe(id);
+      await spinAndLand(page);
+    });
+  });
+}
+
+test('arrow keys turn the reel and Enter opens the film', async ({ page }) => {
+  await open(page);
+  const before = await middleSrc(page);
+  await reel(page).focus();
+  await page.keyboard.press('ArrowRight');
+  const after = await middleSrc(page);
+  expect(after).not.toBe(before);
+  await page.keyboard.press('ArrowLeft');
+  expect(await middleSrc(page)).toBe(before);
+  await page.keyboard.press('Enter');
+  await expectOpen(page, before);
+  await expect(page.locator('#result-name')).toBeFocused();
+});
+
+test('a film marked watched from its review leaves the reel', async ({ page }) => {
+  const [a, b] = movies;
+  await open(page, { saved: allWatchedExcept(a, b) });
+  const id = await middleSrc(page);
+  await press(middle(page).locator('img'));
+  await expectOpen(page, id);
+  await page.locator('#result-watched').click();
+  await page.locator('#result-close').click();
+  await expect(page.locator('#reel .card')).toHaveCount(1);
+  expect(await middleSrc(page)).not.toBe(id);
+  await expect(inList(page, movies.find((m) => m.id === id))).toHaveAttribute('aria-pressed', 'true');
+});
+
+test.describe('mouse wheel', () => {
+  test.skip(({ isMobile }) => isMobile, 'phones have no wheel');
+
+  test('turns the reel over a poster, without scrolling the page', async ({ page }) => {
+    await open(page);
+    const before = await middleSrc(page);
+    const { x, y } = await onPoster(page);
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(() => middleSrc(page)).not.toBe(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('scrolls the page anywhere else', async ({ page }) => {
+    await open(page);
+    await page.locator('#page-title').hover();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  });
+});
