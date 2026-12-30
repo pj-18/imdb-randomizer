@@ -5,7 +5,7 @@
  * storage and then calls render(), so the reel, progress, history and grid can never disagree.
  */
 
-import { loadMovies, allGenres, allDecades } from './data.js';
+import { loadMovies, allGenres, allDecades, allLanguages } from './data.js';
 import { loadWatched, markWatched, unmarkWatched, isPersistent } from './storage.js';
 import { createFilters, isActive, toggle, applyFilters, spinnablePool } from './filters.js';
 import { createReel, prefersReducedMotion, sampleCandidates } from './reel.js';
@@ -38,6 +38,8 @@ const dom = {
   genreFilters: $('genre-filters'),
   decadeOpen: $('decade-open'),
   decadeFilters: $('decade-filters'),
+  languageOpen: $('language-open'),
+  languageFilters: $('language-filters'),
   clearFilters: $('clear-filters'),
   tabGrid: $('tab-grid'),
   history: $('history'),
@@ -204,7 +206,7 @@ function renderSpinAvailability() {
 
   dom.spin.disabled = state.spinning || pool.length === 0;
   dom.spin.textContent = state.pick ? 'Spin again' : 'Spin';
-  for (const button of [dom.genreOpen, dom.decadeOpen, dom.clearFilters]) {
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen, dom.clearFilters]) {
     button.disabled = state.spinning;
   }
 
@@ -368,21 +370,24 @@ function renderGrid() {
       : 'Tap a film you’ve already seen and the reel will skip it.';
 }
 
-/** What a filter button says: its chosen values, or that anything goes. */
-function describe(set, anything) {
+/** What a filter button says: its chosen values, up to `most` of them, or that anything goes. */
+function describe(set, anything, most = 2) {
   const values = [...set];
   if (values.length === 0) return anything;
-  const more = values.length > 2 ? ` +${values.length - 2}` : '';
-  return values.slice(0, 2).join(', ') + more;
+  const more = values.length > most ? ` +${values.length - most}` : '';
+  return values.slice(0, most).join(', ') + more;
 }
 
 function renderFilterChips() {
   dom.clearFilters.hidden = !isActive(state.filters);
-  const { genres, decades } = state.filters;
+  const { genres, decades, languages } = state.filters;
   dom.genreOpen.firstElementChild.textContent = describe(genres, 'Any genre');
   dom.decadeOpen.firstElementChild.textContent = describe(decades, 'Any year');
+  // One name only: beside the spin button there isn't room for two on a phone.
+  dom.languageOpen.firstElementChild.textContent = describe(languages, 'Any language', 1);
   dom.genreOpen.classList.toggle('is-set', genres.size > 0);
   dom.decadeOpen.classList.toggle('is-set', decades.size > 0);
+  dom.languageOpen.classList.toggle('is-set', languages.size > 0);
   for (const btn of document.querySelectorAll('[data-filter-kind]')) {
     const set = state.filters[btn.dataset.filterKind];
     btn.setAttribute('aria-pressed', String(set.has(btn.dataset.filterValue)));
@@ -507,7 +512,7 @@ function buildFilterChips(container, kind, values, valuesOf) {
 
 /** Opens a filter panel over its button. On phones the panel is a sheet, and styles.css places it. */
 function setupPanels() {
-  for (const button of [dom.genreOpen, dom.decadeOpen]) {
+  for (const button of [dom.genreOpen, dom.decadeOpen, dom.languageOpen]) {
     const panel = button.popoverTargetElement;
     if (!panel) continue; // No popovers in this browser: the panels just show in the page.
     panel.addEventListener('toggle', (e) => {
@@ -561,6 +566,7 @@ async function init() {
 
   buildFilterChips(dom.genreFilters, 'genres', allGenres(state.movies), (m) => m.genres);
   buildFilterChips(dom.decadeFilters, 'decades', allDecades(state.movies), (m) => [m.decade]);
+  buildFilterChips(dom.languageFilters, 'languages', allLanguages(state.movies), (m) => [m.language]);
   buildGrid();
   setupTabs();
   setupPanels();

@@ -664,8 +664,16 @@ body:has([data-stage='spinning']) .grain {
   min-width: 0;
 }
 
+.controls__end {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* stays on one line: a long language name is cut short instead */
 .controls__clear {
-  justify-self: start;
+  white-space: nowrap;
 }
 
 .controls__status {
@@ -734,18 +742,37 @@ body:has([data-stage='spinning']) .grain {
     justify-content: flex-start;
   }
 
-  .controls__filters:has(+ .spin + [hidden]) {
+  .controls__filters:has(~ .controls__end > .controls__clear[hidden]) {
     grid-column: 1 / -1;
     justify-content: center;
   }
 
+  /* its two buttons take their own places in the grid */
+  .controls__end {
+    display: contents;
+  }
+
   .controls__clear {
     grid-area: 1 / 2;
+    justify-self: end;
     font-size: 0.9375rem;
   }
 
+  /* One row for both, spanning the columns so that neither widens "Clear filters" above. The
+     chip has a set width, so the spin button doesn't change size with what is chosen. */
+  .spin,
+  .controls__language {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
   .spin {
-    grid-column: 1 / -1;
+    min-width: 0;
+    margin-right: 10.5rem;
+  }
+
+  .controls__language {
+    justify-self: end;
+    width: 9.5rem;
   }
 }
 
