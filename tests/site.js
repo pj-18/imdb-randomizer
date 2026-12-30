@@ -76,6 +76,16 @@ export const inList = (page, film) =>
     includeHidden: true,
   });
 
+/** A film's button under the Watched tab. It is only there to be found while the film is watched. */
+export const inWatched = (page, film) =>
+  page.locator('#history').getByRole('button', {
+    name: `${film.title} ${film.year}. PJ rated`,
+    includeHidden: true,
+  });
+
+/** The films the Watched tab is showing. */
+export const watchedShown = (page) => page.locator('#history li:not([hidden])');
+
 /** Presses a button wherever it is, even in a group of the list that isn't showing yet. */
 export const press = (locator) => locator.evaluate((button) => button.click());
 

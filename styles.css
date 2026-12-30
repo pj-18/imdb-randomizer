@@ -1698,45 +1698,6 @@ summary.review__heading {
   margin-top: 2.2rem;
 }
 
-/* watched, newest first */
-.cuts {
-  display: grid;
-  max-width: 40rem;
-}
-
-.cuts li {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding-block: 0.6rem;
-  border-bottom: 1px solid var(--hair);
-}
-
-.cuts img {
-  flex: none;
-  width: 44px;
-  height: 66px;
-  object-fit: cover;
-  border-radius: 4px;
-  background: var(--ink-2);
-}
-
-.cuts__text {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.cuts__title {
-  font-size: 1.0625rem;
-  font-weight: 500;
-}
-
-.cuts__date {
-  color: var(--soft);
-  font-size: 0.9375rem;
-}
-
 /* ---------- the end ---------- */
 
 .end {
