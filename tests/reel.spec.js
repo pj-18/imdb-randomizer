@@ -112,12 +112,34 @@ test('a film marked watched from its review leaves the reel', async ({ page }) =
 test.describe('mouse wheel', () => {
   test.skip(({ isMobile }) => isMobile, 'phones have no wheel');
 
-  test('turns the reel over a poster, without scrolling the page', async ({ page }) => {
+  test('up and down over a poster scrolls the page and leaves the reel', async ({ page }) => {
     await open(page);
     const before = await middleSrc(page);
     const { x, y } = await onPoster(page);
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, 100);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(await middleSrc(page)).toBe(before);
+  });
+
+  test('sideways over a poster turns the reel, without scrolling the page', async ({ page }) => {
+    await open(page);
+    const before = await middleSrc(page);
+    const { x, y } = await onPoster(page);
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(100, 0);
+    await expect.poll(() => middleSrc(page)).not.toBe(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('Shift and the wheel turns the reel', async ({ page }) => {
+    await open(page);
+    const before = await middleSrc(page);
+    const { x, y } = await onPoster(page);
+    await page.mouse.move(x, y);
+    await page.keyboard.down('Shift');
+    await page.mouse.wheel(0, 100);
+    await page.keyboard.up('Shift');
     await expect.poll(() => middleSrc(page)).not.toBe(before);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
