@@ -607,7 +607,8 @@ body:has([data-stage='spinning']) .grain {
   cursor: grab;
 }
 
-.card {
+/* The posters show the reel's grab hand: with a plain mouse, dragging is the way to turn it. */
+.reel.is-single .card {
   cursor: pointer;
 }
 

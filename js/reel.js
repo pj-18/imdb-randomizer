@@ -42,8 +42,6 @@ const TRACK_MS = 40;
 const NOTCH = { pixels: 50, apart: 40 };
 /** How long a trackpad has to stay still before the reel squares up to a card. */
 const WHEEL_REST_MS = 140;
-/** A page scroll this recent carries on, even if a poster arrives under the pointer. */
-const PAGE_SCROLL_MS = 250;
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const prefersReducedMotion = () => reducedMotion.matches;
@@ -135,7 +133,6 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   let pace = FOLLOW_MS;
   let wheelTimer = 0;
   let wheeledAt = -Infinity;
-  let scrolledAt = -Infinity;
   let timer = 0;
   let frame = 0;
   let morph = 0;
@@ -388,21 +385,15 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   // A mouse let go outside the reel, before it moved far enough to be captured.
   window.addEventListener('pointerup', release);
 
-  window.addEventListener('scroll', () => (scrolledAt = performance.now()), { passive: true });
-
   root.addEventListener(
     'wheel',
     (e) => {
       if (!turnable() || e.ctrlKey) return; // Ctrl and the wheel is the browser's zoom.
-      const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      // Up and down is the page's. Sideways, or with Shift held, turns the reel.
+      if (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 16 : 1);
       if (delta === 0) return;
       const now = performance.now();
-      const turning = now - wheeledAt < PAGE_SCROLL_MS;
-      // Up and down turns the reel only from a poster, and never cuts short a scroll of the page.
-      if (!sideways && !turning && (!e.target.closest('.card') || now - scrolledAt < PAGE_SCROLL_MS)) {
-        return;
-      }
       e.preventDefault();
       const notch = e.deltaMode !== 0 || (Math.abs(delta) >= NOTCH.pixels && now - wheeledAt > NOTCH.apart);
       wheeledAt = now;
