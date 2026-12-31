@@ -4,7 +4,7 @@
  * The reel loops every film that can be picked, in a shuffled order. 250 posters would be a lot to
  * draw, so only the cards near the middle are in the page: they come and go as it turns.
  *
- * The winner is chosen *first* and the animation is then aimed at it, rather than reading a result
+ * The winner is chosen *first* and moved to where the reel will stop, rather than reading a result
  * off wherever the reel happens to stop. That makes the outcome correct by construction.
  */
 
@@ -12,8 +12,8 @@
 export const WINDOW = 20;
 
 const SPIN_MS = 4400;
-/** Cards that pass by in a spin, at the least. */
-const MIN_TRAVEL = 26;
+/** Cards that pass by in a spin. Every spin passes the same number, so that none is faster than another. */
+const TRAVEL = 26;
 /** The spin in three parts: drawn back, let go, and settling. In cards, and shares of SPIN_MS. */
 const BACK = { cards: 0.4, until: 0.09 };
 const OVERSHOOT = { cards: 0.14, from: 0.91 };
@@ -26,8 +26,8 @@ const PART_MS = 600;
 const MORPH_MS = 600;
 /** Posters fetched ahead on each side of the cards in the page. */
 const AHEAD = 4;
-/** A list longer than this is too long to spin all the way to the winner's place in it. */
-const LONG = MIN_TRAVEL + 2 * WINDOW + 6;
+/** When in a spin the winner moves to where the reel will stop: about where the cards are fastest. */
+const SWAP_AT = 0.3;
 /** How long a spin waits for posters that are still loading. */
 const PATIENCE_MS = 600;
 /** A turn by hand: how far a drag or a sideways swipe goes for one card, in card widths. */
@@ -112,8 +112,6 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   let cards = new Map();
   /** Every card made so far, by film id, so that a poster coming round again is already there. */
   const made = new Map();
-  /** During a long spin, the winner stands in at the place where the reel will stop. */
-  let stand = null;
   /** The card in the middle. Between two cards while moving. */
   let position = 0;
   /** 0 is closed up; at 1 both sides have left the screen. */
@@ -148,8 +146,6 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     return { size, start: -Math.floor((size - 1) / 2) - 0.5 };
   }
 
-  const filmAt = (place) => (stand?.place === place ? stand.film : films[place]);
-
   function cardFor(film) {
     let card = made.get(film.id);
     if (!card) made.set(film.id, (card = createCard(film)));
@@ -163,13 +159,9 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     const next = new Map();
     for (let at = first; at < first + size; at += 1) {
       const place = mod(at, films.length);
-      const film = filmAt(place);
+      const film = films[place];
       let card = cards.get(place);
-      if (card?.film !== film) {
-        card = cardFor(film);
-        // The stand-in can be in view along with the film's own card.
-        if ([...next.values()].includes(card)) card = createCard(film);
-      }
+      if (card?.film !== film) card = cardFor(film);
       card.at = at;
       next.set(place, card);
     }
@@ -249,9 +241,11 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   }
 
   function settled() {
-    // The posters just past each end, so that they are there when a turn brings them in.
+    // The posters just past each end, so that they are there when a turn brings them in. Onwards, all
+    // that a spin would pass, so that it can start as soon as it is asked for.
     const reach = Math.min(films.length, WINDOW + 2 * AHEAD) / 2;
-    for (let at = Math.floor(position - reach); at < position + reach; at += 1) {
+    const onwards = prefersReducedMotion() ? reach : TRAVEL + WINDOW / 2 + 1;
+    for (let at = Math.floor(position - reach); at < position + onwards; at += 1) {
       cardFor(films[mod(at, films.length)]);
     }
     sharpen(middle());
@@ -517,10 +511,14 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
   /* ---------- what the page calls ---------- */
 
   function render(next) {
+    // With none new, the films stay in the order they are in: a spin moved its winner, and the posters
+    // the next spin will pass have been fetched for this order.
+    const staying = new Set(next);
+    const kept = films.filter((film) => staying.has(film));
+    if (kept.length === next.length) next = kept;
     letGo();
     cancelAnimationFrame(frame);
     clearTimeout(timer);
-    stand = null;
     spread = 0;
     parted = false;
     idle = next.length > 0;
@@ -574,35 +572,25 @@ export function createReel(root, { onCentre, onOpen, onTurn }) {
     // A lone poster has nothing to spin past.
     if (count > 1 && !prefersReducedMotion()) {
       const from = position;
-      let travel;
-      if (count > LONG) {
-        end = Math.round(from) + MIN_TRAVEL;
-        // Further if the winner's own card would be in view there: it changes places afterwards.
-        const apart = Math.abs(mod(index - end + count / 2, count) - count / 2);
-        if (apart > 0 && apart <= WINDOW / 2 + 1) end += WINDOW + 2;
-        travel = end - from;
-        end = mod(end, count);
-        stand = { place: end, film: winner };
-      } else {
-        travel = mod(index - from, count);
-        while (travel < MIN_TRAVEL) travel += count;
-      }
+      const stop = Math.round(from) + TRAVEL;
+      end = mod(stop, count);
       // The posters that will pass.
       const passing = [];
-      for (let at = Math.round(from); at <= from + travel + WINDOW / 2; at += 1) {
-        passing.push(cardFor(filmAt(mod(at, count))).img.decode().catch(() => {}));
+      for (let at = Math.round(from); at <= stop + WINDOW / 2; at += 1) {
+        passing.push(cardFor(films[mod(at, count)]).img.decode().catch(() => {}));
       }
       await Promise.race([Promise.all(passing), wait(PATIENCE_MS)]);
 
       sharpen(cardFor(winner));
+      let swapped = false;
       await animate(SPIN_MS, (t) => {
-        position = from + spinAt(t, travel);
+        if (!swapped && t >= SWAP_AT) {
+          // The winner and the film in the place where the reel will stop change places.
+          [films[index], films[end]] = [films[end], films[index]];
+          swapped = true;
+        }
+        position = from + spinAt(t, stop - from);
       });
-    }
-    if (stand) {
-      // The winner and the film whose place it took swap, well out of view of each other.
-      [films[index], films[end]] = [films[end], films[index]];
-      stand = null;
     }
     position = end;
     layout();
