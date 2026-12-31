@@ -1,4 +1,4 @@
-import { test, expect, movies, open, allWatchedExcept, stage, spinAndLand, press, inList } from './site.js';
+import { test, expect, movies, open, allWatchedExcept, stage, spin, spinAndLand, press, inList } from './site.js';
 
 const reel = (page) => page.locator('#reel');
 /** The card stacked above all the others. */
@@ -178,6 +178,38 @@ test.describe('a spin on the whole list', () => {
       const winner = movies[Math.floor(draw * movies.length)];
       await expect(title(page)).toHaveText(winner.title);
       expect(await middleSrc(page)).toBe(winner.id);
+    });
+  }
+
+  // At one speed for one length of time: draws near and far, on the whole list and on a short one.
+  for (const left of [movies.length, 40]) {
+    test(`every spin passes as many films, with ${left} to pick from`, async ({ page }) => {
+      // Frames by the test's clock, so that a busy machine skips none.
+      await page.clock.install();
+      await page.addInitScript(() => (Math.random = () => 0.5));
+      await open(page, { saved: allWatchedExcept(...movies.slice(0, left)) });
+      await page.clock.runFor(1500);
+      await page.evaluate(() => {
+        window.passed = new Set();
+        new MutationObserver(() => {
+          const img = document.querySelector('#reel .card[style*="z-index: 100;"] img');
+          if (img) window.passed.add(img.getAttribute('src'));
+        }).observe(document.getElementById('reel'), { subtree: true, attributeFilter: ['style'] });
+      });
+
+      for (const draw of [0.11, 0.6, 0.99]) {
+        await page.evaluate((value) => {
+          Math.random = () => value;
+          window.passed.clear();
+        }, draw);
+        await spin(page).click();
+        await page.clock.runFor(8000);
+        await expect(stage(page)).toHaveAttribute('data-stage', 'landed');
+        const passed = await page.evaluate(() => [...window.passed]);
+        const films = new Set(passed.map((src) => movies.find((m) => m.thumb === src || m.poster === src).id));
+        expect(films.size, `films passed, drawing ${draw}`).toBeGreaterThan(20);
+        expect(films.size, `films passed, drawing ${draw}`).toBeLessThanOrEqual(28);
+      }
     });
   }
 });
