@@ -92,7 +92,7 @@ through all of them. Only the 20 cards nearest the middle are in the page. A spi
 on the reel. Every spin passes the same number of films, so it always turns at the same speed: the
 winner is moved to where the reel will stop while the cards are at their fastest.
 
-The winner is chosen first and the animation is then aimed at it, rather than reading a result off
+The winner is chosen first and moved to where the reel will stop, rather than reading a result off
 wherever the reel stops, so the reel and the result can't disagree. Its poster is then carried from
 the reel to its place beside the title.
 
