@@ -10,7 +10,7 @@
 
 import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 
-const FILES = ['index.html', 'styles.css', 'favicon.svg', 'og.jpg', 'js', 'fonts', 'movies.json'];
+const FILES = ['index.html', 'styles.css', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'og.jpg', 'js', 'fonts', 'movies.json'];
 
 const at = (path) => new URL(`../${path}`, import.meta.url);
 
